@@ -105,10 +105,10 @@ function gridToCanvas(grid, scale=2, flash=null){
   return c;
 }
 let _sid=1; function tagSprites(obj){ if(!obj||typeof obj!=='object') return; if(Array.isArray(obj)){ if(obj.length && Array.isArray(obj[0])){ obj._id=_sid++; return; } for(const v of obj) tagSprites(v); return; } for(const k of Object.keys(obj)) tagSprites(obj[k]); }
-tagSprites(S.sprites);
+tagSprites(S);
 
-function makeBg(th){ const sky=S.sprites.bg['sky_'+th]; const ground=S.sprites.bg['ground_'+th]; const c=document.createElement('canvas'); c.width=CW; c.height=CH; const ctx=c.getContext('2d'); ctx.drawImage(gridToCanvas(sky,2),0,0); const gc=gridToCanvas(ground,2); ctx.drawImage(gc,0,CH-gc.height); return c; }
-function makeTownBg(){ return gridToCanvas(S.sprites.bg['town'],2); }
+function makeBg(th){ const sky=S.bg['sky_'+th]; const ground=S.bg['ground_'+th]; const c=document.createElement('canvas'); c.width=CW; c.height=CH; const ctx=c.getContext('2d'); ctx.drawImage(gridToCanvas(sky,2),0,0); const gc=gridToCanvas(ground,2); ctx.drawImage(gc,0,CH-gc.height); return c; }
+function makeTownBg(){ return gridToCanvas(S.bg['town'],2); }
 const bgCache={}; function getBg(key){ if(!bgCache[key]) bgCache[key]=(key==='town'?makeTownBg():makeBg(+key)); return bgCache[key]; }
 function drawSprite(ctx, grid, x, y, opts={}){ const scale=opts.scale||2; const img=gridToCanvas(grid, scale, opts.flash||null); const dw=img.width, dh=img.height; const dx=Math.round(x-dw/2); const dy=Math.round(y-dh); ctx.save(); if(opts.alpha!==undefined) ctx.globalAlpha=opts.alpha; if(opts.flip){ ctx.translate(Math.round(x),0); ctx.scale(-1,1); ctx.drawImage(img, Math.round(-dw/2), Math.round(y-dh)); } else { ctx.drawImage(img, dx, dy); } ctx.restore(); return {x:dx,y:dy,w:dw,h:dh}; }
 
@@ -250,8 +250,8 @@ function drawBg(){
 }
 
 function monsterSprite(){
-  if(!G.mon) return S.sprites.monsters['0'];
-  return S.sprites.monsters[String(G.mon.type)] || S.sprites.monsters['0'];
+  if(!G.mon) return S.monsters['0'];
+  return S.monsters[String(G.mon.type)] || S.monsters['0'];
 }
 function monsterScale(){ if(!G.mon) return 2; if(G.mon.boss) return 3; return 2; }
 
@@ -259,11 +259,11 @@ function heroDrawPos(){ return {x:HX, y:FOOT}; }
 
 function getWeaponSprite(){
   const w = G.s.equip['武器'];
-  if(!w){ const g=S.sprites.weapons['sword']; return {grid:g.g, grip:(typeof g.grip==='number'?g.grip:8), kind:'sword'}; }
+  if(!w){ const g=S.weapons['sword']; return {grid:g.g, grip:(typeof g.grip==='number'?g.grip:8), kind:'sword'}; }
   const wt=w.wt||'sword';
   let g;
-  if(w.look && S.sprites.special_weapons[w.look]) g=S.sprites.special_weapons[w.look];
-  else g=S.sprites.weapons[wt] || S.sprites.weapons['sword'];
+  if(w.look && S.special_weapons[w.look]) g=S.special_weapons[w.look];
+  else g=S.weapons[wt] || S.weapons['sword'];
   const grip = (typeof g.grip==='number') ? g.grip : (Array.isArray(g.grip)? g.grip[1] : 8);
   return {grid:g.g, grip, kind:wt};
 }
@@ -290,17 +290,17 @@ function drawScene(dt){
     const spots = [120, 250, 380, 510, 640, 770];
     BUILDINGS.forEach((b, i)=>{
       const key=b[0], name=b[1];
-      const spr = S.sprites.buildings[key] ? (S.sprites.buildings[key]['1']||S.sprites.buildings[key][1]) : null;
+      const spr = S.buildings[key] ? (S.buildings[key]['1']||S.buildings[key][1]) : null;
       if(spr) drawSprite(ctx, spr, spots[i]|| (100+i*110), FOOT, {scale:2});
       ctx.save(); ctx.fillStyle='#fff'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.fillText(name, spots[i]|| (100+i*110), FOOT+14); ctx.restore();
     });
     // hero on base
     const bob = Math.sin(t*3)*2;
-    drawSprite(ctx, S.sprites.hero, HX, FOOT + bob, {scale:2});
+    drawSprite(ctx, S.hero, HX, FOOT + bob, {scale:2});
   } else {
     // hero
     const bob = Math.sin(t*4)*2;
-    const hero = S.sprites.hero;
+    const hero = S.hero;
     // attack lunge
     const lunge = (G.atk_t>0 ? (G.atk_t/0.25) * 8 : 0);
     const hx = HX + lunge;
@@ -1071,3 +1071,4 @@ function boot(){
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
 })();
+
