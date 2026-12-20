@@ -259,12 +259,13 @@ function heroDrawPos(){ return {x:HX, y:FOOT}; }
 
 function getWeaponSprite(){
   const w = G.s.equip['武器'];
-  if(!w){ const g=S.sprites.weapons['sword']; return {grid:g.g, grip:g.grip, kind:'sword'}; }
+  if(!w){ const g=S.sprites.weapons['sword']; return {grid:g.g, grip:(typeof g.grip==='number'?g.grip:8), kind:'sword'}; }
   const wt=w.wt||'sword';
-  if(w.look && S.sprites.special_weapons[w.look]){ const g=S.sprites.special_weapons[w.look]; return {grid:g.g, grip:g.grip, kind:wt}; }
-  const g=S.sprites.weapons[wt] || S.sprites.weapons['sword'];
-  // recolor blade? our exported weapon sprites are default-colored; for simplicity use as-is
-  return {grid:g.g, grip:g.grip, kind:wt};
+  let g;
+  if(w.look && S.sprites.special_weapons[w.look]) g=S.sprites.special_weapons[w.look];
+  else g=S.sprites.weapons[wt] || S.sprites.weapons['sword'];
+  const grip = (typeof g.grip==='number') ? g.grip : (Array.isArray(g.grip)? g.grip[1] : 8);
+  return {grid:g.g, grip, kind:wt};
 }
 
 function drawScene(dt){
@@ -359,9 +360,10 @@ function drawScene(dt){
 
 function drawRotatedGrid(ctx, grid, x, y, grip, angle, scale=2, flash=null){
   const img = gridToCanvas(grid, scale, flash);
-  // grip is in grid coords
-  const gx = grip[0]*scale;
-  const gy = grip[1]*scale;
+  // grip is y-from-bottom in original grid coords (python draw_weapon returns grip as int)
+  const g = (typeof grip === 'number') ? grip : (Array.isArray(grip) ? (grip[1] ?? 8) : 8);
+  const gx = (grid[0].length * scale) / 2;
+  const gy = (grid.length - g) * scale;
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(angle);
