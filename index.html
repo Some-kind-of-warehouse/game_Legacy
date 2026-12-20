@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>レガシーコスト風 ハクスラRPG</title>
+<style>
+  :root{
+    --bg:#1a1a24; --panel:#232334; --panel2:#2b2b40; --line:#6a6a90; --txt:#eee; --muted:#bbb;
+    --good:#7dff9a; --warn:#ffd36a; --bad:#ff7a7a; --accent:#8aa8ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#111;color:var(--txt);font-family:"Meiryo UI","Yu Gothic UI",sans-serif;}
+  button,select,input{font:inherit}
+  button{background:#3a3a5a;color:#fff;border:1px solid #8a8ab0;border-radius:4px;padding:5px 10px;cursor:pointer}
+  button:hover{filter:brightness(1.1)}
+  button:disabled{opacity:.5;cursor:default}
+  .wrap{max-width:1180px;margin:0 auto;padding:8px;}
+  .top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:4px 2px}
+  .debt{font-size:20px;font-weight:700;color:#ff8a9a}
+  .gold{font-size:16px}
+  .mats{font-size:13px;color:#ddd;padding:0 2px 4px}
+  .bars{display:grid;grid-template-columns:52px 260px minmax(180px,1fr) 52px 260px minmax(180px,1fr);gap:4px 8px;align-items:center;padding:4px 2px}
+  .bar{height:16px;background:#3a2a2a;border:1px solid #000;position:relative;overflow:hidden}
+  .bar>i{display:block;height:100%;width:0%;background:#5cc86a}
+  .bar.hp>i{background:#59c86d}.bar.tp>i{background:#4aa8ff}.bar.exp>i{background:#d8b44a}.bar.mon>i{background:#e05050}
+  .bartext{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stageArea{position:relative;margin:6px 0;background:#000;border:1px solid #444;min-height:340px;display:flex;justify-content:center}
+  canvas#scene{display:block;max-width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;background:#000}
+  .panelHost{position:absolute;left:1%;top:2%;width:98%;height:96%;background:#2a2a3a;border:3px solid #666;display:none;flex-direction:column;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  .panelHost.show{display:flex}
+  .panelHead{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#2a2a3a;border-bottom:1px solid #555}
+  .panelHead h2{margin:0;font-size:18px}
+  .panelBody{flex:1;overflow:auto;background:#ececf2;color:#222;padding:8px}
+  .panel{display:none}.panel.active{display:block}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 2px}
+  .controls label{font-size:13px}
+  .log{height:120px;overflow:auto;background:#101018;color:#ddd;border:1px solid #444;padding:6px;font-size:13px;white-space:pre-wrap}
+  .cols{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .box{background:#f7f7fb;border:1px solid #b8b8c8;border-radius:4px;padding:8px}
+  .box h3{margin:0 0 6px 0;font-size:14px}
+  .list{border:1px solid #999;background:#fff;min-height:120px;max-height:280px;overflow:auto;padding:0;margin:0;list-style:none}
+  .list li{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee;font-size:13px}
+  .list li:hover{background:#eef4ff}
+  .list li.sel{background:#dce8ff}
+  .muted{color:#666}.small{font-size:12px}
+  .r0{color:#222}.r1{color:#1565c0}.r2{color:#7b2fbf}.r3{color:#c77800}.r4{color:#c0153a}
+  .btns{display:flex;flex-direction:column;gap:6px;min-width:190px}
+  .btns button{width:100%}
+  .statgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}
+  .kv{font-size:13px;line-height:1.7}
+  .menuOverlayNote{position:absolute;left:8px;top:56px;color:#fff;font-size:12px;z-index:5;text-shadow:1px 1px 2px #000}
+  .hint{font-size:12px;color:#555;margin-top:6px}
+  .invTabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+  .invTabs button{padding:3px 8px;font-size:12px}
+  .invTabs button.active{background:#7a6ad0}
+  @media (max-width:980px){.bars{grid-template-columns:52px 1fr minmax(90px,1fr);} .bars .r2{grid-column:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div id="debt" class="debt">借金: 1,000,000,000 G</div>
+    <div id="goldTop" class="gold">所持金: 0 G</div>
+    <div style="margin-left:auto" class="row">
+      <button id="btnRepayAll">返済(全額)</button>
+      <button id="btnRepayHalf">返済(所持金の半分)</button>
+    </div>
+  </div>
+  <div id="matsTop" class="mats"></div>
+  <div class="bars">
+    <div>HP</div><div class="bar hp"><i id="barHp"></i></div><div class="bartext" id="txtHp"></div>
+    <div>TP</div><div class="bar tp"><i id="barTp"></i></div><div class="bartext" id="txtTp"></div>
+    <div>EXP</div><div class="bar exp"><i id="barExp"></i></div><div class="bartext" id="txtExp"></div>
+    <div>敵HP</div><div class="bar mon"><i id="barMon"></i></div><div class="bartext" id="txtMon"></div>
+  </div>
+
+  <div class="stageArea" id="stageArea">
+    <canvas id="scene" width="880" height="340"></canvas>
+    <div class="panelHost" id="panelHost">
+      <div class="panelHead">
+        <h2 id="panelTitle">メニュー</h2>
+        <button id="btnClosePanel">閉じる (Esc)</button>
+      </div>
+      <div class="panelBody">
+        <div class="panel" id="panel-equip">
+          <div class="cols">
+            <div class="box"><h3>装備中</h3><ul class="list" id="eqList" style="width:260px"></ul></div>
+            <div class="box" style="flex:1;min-width:280px">
+              <h3>持ち物（種類ごとのタブ）</h3>
+              <div class="invTabs" id="invTabs"></div>
+              <ul class="list" id="invList" style="max-height:260px"></ul>
+            </div>
+            <div class="box" style="width:320px">
+              <h3>詳細</h3>
+              <div id="equipDetail" class="kv muted">装備を選択してください</div>
+              <div class="btns" style="margin-top:8px">
+                <button id="btnEquip">装備する</button>
+                <button id="btnLock">ロック切替（売却防止）</button>
+                <button id="btnSell">売却する</button>
+                <button id="btnSellNormals">ノーマルを全て売却</button>
+                <button id="btnSellAll">全売却（ロック以外）</button>
+                <button id="btnAutoEquip">おまかせ装備</button>
+                <button id="btnFuse">錬成（同レア3つ→+1つ）</button>
+                <label class="small"><input type="checkbox" id="chkAutoSell"> ノーマルのドロップを自動売却</label>
+              </div>
+              <div class="hint">強化・効果の変更は「鍛冶」。錬成は拠点で。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-shop">
+          <div class="cols">
+            <div class="box" style="flex:1;min-width:320px">
+              <h3>道具ショップ（拠点でのみ購入）</h3>
+              <div id="shopList"></div>
+            </div>
+            <div class="box" style="width:280px">
+              <h3>持ち物（どこでも使える）</h3>
+              <div id="bagList"></div>
+              <div id="buffInfo" class="hint" style="color:#a05000"></div>
+            </div>
+          </div>
+          <div class="box" style="margin-top:10px">
+            <h3>素材の売買（拠点でのみ。価格は固定で、売値は半額）</h3>
+            <div id="matShop" class="cols"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-smith">
+          <div class="cols">
+            <div class="box"><h3>装備を選ぶ（装備中・持ち物）</h3><ul class="list" id="smithList" style="width:320px"></ul></div>
+            <div class="box" style="flex:1;min-width:320px">
+              <h3>強化・効果</h3>
+              <div id="smithDetail" class="kv muted">左の一覧から装備を選んでください。</div>
+              <div style="margin-top:8px"><b class="small">効果（「別の効果に変える」で使う）</b><ul class="list" id="fxList" style="max-height:140px"></ul></div>
+              <div id="smithActions" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div>
+              <div class="hint">強化と効果の変更は拠点でのみ行えます。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-skill"><div class="box"><h3>スキル（拠点で強化。ゴールド+魂）</h3><div id="skillList"></div></div></div>
+        <div class="panel" id="panel-fac"><div class="box"><h3>拠点施設（ゴールド/木材/石）</h3><div id="facList"></div></div></div>
+        <div class="panel" id="panel-mate"><div class="box"><h3>仲間</h3><div id="mateList"></div></div></div>
+        <div class="panel" id="panel-pet"><div class="box"><h3>ペット</h3><div id="petList"></div><div class="row" style="margin-top:8px"><button id="btnHatch">卵を孵す</button><span id="petEggInfo" class="small muted"></span></div></div></div>
+        <div class="panel" id="panel-market"><div class="box"><h3>闇市（掘り出し物）</h3><div id="marketHead" class="small muted"></div><div id="marketList" style="margin-top:8px"></div></div></div>
+        <div class="panel" id="panel-dungeon"><div class="cols"><div class="box"><h3>ダンジョン一覧</h3><ul class="list" id="dgList" style="width:300px"></ul></div><div class="box" style="flex:1;min-width:280px"><h3>詳細</h3><div id="dgDetail" class="kv"></div><div class="row" style="margin-top:8px"><button id="btnEnterDg">入場する</button><button id="btnExitDg">ダンジョンから出る</button></div></div></div></div>
+        <div class="panel" id="panel-rebirth"><div class="cols"><div class="box" style="min-width:300px"><h3>世代交代 / 転生ショップ</h3><div id="rbInfo" class="kv"></div><div class="row" style="margin-top:8px"><button id="btnRebirth">世代交代する</button></div><div id="rbBoonList" style="margin-top:10px"></div></div><div class="box" style="flex:1;min-width:280px"><h3>装備の転生・継承</h3><ul class="list" id="rbList" style="max-height:180px"></ul><div id="rbDetail" class="kv small muted" style="margin-top:6px"></div><div id="rbActions" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div></div></div></div>
+        <div class="panel" id="panel-dex"><div class="box"><h3>図鑑</h3><div id="dexInfo" class="small muted"></div><div id="dexList" style="margin-top:8px"></div></div></div>
+        <div class="panel" id="panel-ach"><div class="box"><h3>実績・統計</h3><div id="achStats" class="kv"></div><div id="achList" style="margin-top:8px;max-height:300px;overflow:auto;background:#fff;border:1px solid #999;padding:6px;font-size:13px"></div></div></div>
+        <div class="panel" id="panel-codex"><div class="cols"><div class="box"><h3>装備図鑑</h3><div id="codexHead" class="small muted"></div><ul class="list" id="codexList" style="width:320px;margin-top:6px"></ul></div><div class="box" style="flex:1;min-width:260px"><h3>詳細</h3><div id="codexDetail" class="kv muted">選択してください</div></div></div></div>
+        <div class="panel" id="panel-status">
+          <div class="cols">
+            <div class="box" style="min-width:320px">
+              <h3>ステータス振り分け</h3>
+              <div id="ptInfo" class="small muted"></div>
+              <div id="statButtons" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div>
+              <div class="hint">レベルアップでポイント+3。拠点で振り分け。</div>
+            </div>
+            <div class="box" style="flex:1;min-width:280px">
+              <h3>戦闘ステータス</h3>
+              <div id="statusCalc" class="kv"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <label>ステージ <input id="stageInput" type="number" min="1" value="1" style="width:72px"></label>
+    <button id="btnStage">移動</button>
+    <button id="btnMode">拠点へ戻る</button>
+    <button id="btnStrike">強撃 (TP100)</button>
+    <button id="btnHeal">ヒール (TP150)</button>
+    <label><input type="checkbox" id="chkAuto" checked> スキル自動</label>
+    <label><input type="checkbox" id="chkPotion" checked> 回復薬自動</label>
+    <label><input type="checkbox" id="chkAdv"> ボスで次ステージへ</label>
+  </div>
+  <div class="controls" id="menuBar" style="padding-top:0">
+    <button data-panel="status">ステータス</button>
+    <button data-panel="equip">装備</button>
+    <button data-panel="shop">ショップ</button>
+    <button data-panel="smith">鍛冶</button>
+    <button data-panel="market">闇市</button>
+    <button data-panel="dungeon">ダンジョン</button>
+    <button data-panel="fac">施設</button>
+    <button data-panel="mate">仲間</button>
+    <button data-panel="pet">ペット</button>
+    <button data-panel="skill">スキル</button>
+    <button data-panel="rebirth">転生</button>
+    <button data-panel="dex">図鑑</button>
+    <button data-panel="codex">装備図鑑</button>
+    <button data-panel="ach">実績</button>
+  </div>
+  <div class="log" id="log"></div>
+  <div class="small muted" style="padding:6px 2px">Web版: ブラウザの localStorage に自動セーブされます。元のPython版（tkinter）を元に移植したものです。</div>
+</div>
+<script src="assets.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
