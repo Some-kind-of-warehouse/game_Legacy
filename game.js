@@ -47,10 +47,57 @@ const NAMED_BY_ID={}; for(const n of NAMED) NAMED_BY_ID[n.id]=n;
 const DG_BY_ID={}; for(const d of DUNGEONS) DG_BY_ID[d.id]=d;
 const NAMED_CHANCE=[0.04,0.20,0.30,0.40,0.60];
 const FLATK=new Set(["atk","def","hp"]);
+const HERO_PAL_TUNIC='#d8562a', HERO_PAL_TUNIC2='#a2381a', HERO_PAL_BOOTS='#dcdce8', WEAPON_DEFAULT_BLADE='#d8dfe8';
+const ACH = [
+  ['初陣','モンスターを10体倒す', s=>(s.stats.kills||0)>=10],
+  ['狩人','モンスターを100体倒す', s=>(s.stats.kills||0)>=100],
+  ['殲滅者','モンスターを1,000体倒す', s=>(s.stats.kills||0)>=1000],
+  ['伝説の狩人','モンスターを10,000体倒す', s=>(s.stats.kills||0)>=10000],
+  ['ボスハンター','ボスを10体倒す', s=>(s.stats.bosses||0)>=10],
+  ['ボスキラー','ボスを100体倒す', s=>(s.stats.bosses||0)>=100],
+  ['冒険者','ステージ10に到達', s=>(s.stats.best_stage||0)>=10],
+  ['探検家','ステージ30に到達', s=>(s.stats.best_stage||0)>=30],
+  ['開拓者','ステージ50に到達', s=>(s.stats.best_stage||0)>=50],
+  ['覇者','ステージ100に到達', s=>(s.stats.best_stage||0)>=100],
+  ['見習い','Lv20に到達', s=>(s.stats.best_lv||0)>=20],
+  ['達人','Lv50に到達', s=>(s.stats.best_lv||0)>=50],
+  ['英雄','Lv100に到達', s=>(s.stats.best_lv||0)>=100],
+  ['返済の第一歩','借金を1%返済する', s=>s.debt<=DEBT0*0.99],
+  ['折り返し地点','借金を半分返済する', s=>s.debt<=DEBT0*0.5],
+  ['自由の身','借金を完済する', s=>!!s.cleared],
+  ['レジェンド！','レジェンド以上の装備を入手する', s=>(s.stats.legend||0)>=1],
+  ['神話の担い手','ミシック装備を入手する', s=>(s.stats.mythic||0)>=1],
+  ['固有武器の主','固有効果を持つ武器を入手する', s=>(s.stats.unique||0)>=1],
+  ['深淵の探索者','深淵の回廊でB5Fに到達する', s=>(s.dg.best.abyss||0)>=5],
+  ['深淵の覇者','深淵の回廊でB20Fに到達する', s=>(s.dg.best.abyss||0)>=20],
+  ['黄金の採掘者','黄金の鉱山を踏破する', s=>(s.dg.best.mine||0)>=5],
+  ['遺跡の発掘者','忘れられた遺跡を踏破する', s=>(s.dg.best.relic||0)>=5],
+  ['竜の巣の覇者','竜の巣でB10Fに到達する', s=>(s.dg.best.dragon||0)>=10],
+  ['幽霊船の財宝','幽霊船を踏破する', s=>(s.dg.best.ghost||0)>=5],
+  ['天空の覇者','天空の城を踏破する', s=>(s.dg.best.sky||0)>=5],
+  ['闘技場の王者','古代闘技場でB10Fに到達する', s=>(s.dg.best.arena||0)>=10],
+  ['魔王殺し','魔王城でB5Fに到達する', s=>(s.dg.best.castle||0)>=5],
+  ['鍛冶見習い','強化に50回成功する', s=>(s.stats.enhanced||0)>=50],
+  ['鍛冶の達人','強化に500回成功する', s=>(s.stats.enhanced||0)>=500],
+  ['錬成師','錬成を10回成功させる', s=>(s.stats.fused||0)>=10],
+  ['世代を超えて','世代交代を1回行う', s=>(s.gen||0)>=1],
+  ['一撃必殺','1回で1,000,000以上のダメージを与える', s=>(s.stats.max_hit||0)>=1e6],
+  ['図鑑の探求者','全種類のモンスターを30体ずつ倒す', s=>{ for(let i=0;i<MONSTER_COUNT;i++) if((s.dex[String(i)]||0)<30) return false; return true; }],
+  ['修行僧','スキルを合計10レベル強化する', s=>Object.values(s.skills||{}).reduce((a,v)=>a+v,0)>=10],
+];
 
 function skillVal(key, lv){ if(key==='strike') return 3 + 0.25*lv; if(key==='heal') return Math.min(90, 40+2*lv); if(key==='focus') return 0.5*lv; return 0; }
 function skillDesc(key, lv){ const s=SKILLS_DEF.find(x=>x[0]===key); return s[2].replace('{:.2f}', skillVal(key,lv).toFixed(2)).replace('{:.1f}', skillVal(key,lv).toFixed(1)).replace('{:.0f}', skillVal(key,lv).toFixed(0)); }
-function facDesc(key, lv){ if(key==='inn') return `放置中もTPが${Math.min(100,10*lv)}%たまる／回復薬の回復量 ${Math.min(100,50+5*lv)}%`; if(key==='storage') return `持ち物の上限 ${100+20*lv}個`; if(key==='dojo') return `EXP獲得 +${3*lv}%`; if(key==='bank') return `ゴールド獲得 +${3*lv}%`; if(key==='farm') return `1分ごとに素材を自動生産（Lv${lv}）` + (lv>=5?"・鉄と石も":"") + (lv>=10?"・魂も":"") + "（拠点にいる間だけ）"; if(key==='tavern') return `仲間の最大Lv ${10+5*lv}（剣士Lv1・魔法使いLv3・僧侶Lv5で解放）`; if(key==='kennel') return `同行できるペット ${lv===0?0:1+Math.floor(lv/4)}匹`; return ''; }
+function facDesc(key, lv){
+  if(key==='inn') return `出撃時にTPが${Math.min(100,10*lv)}%溜まった状態で始まる／回復薬の回復量 ${Math.min(100,50+5*lv)}%`;
+  if(key==='storage') return `装備の持ち物上限 ${100+20*lv}個`;
+  if(key==='dojo') return `EXP獲得 +${3*lv}%`;
+  if(key==='bank') return `ゴールド獲得 +${3*lv}%`;
+  if(key==='farm') return `1分ごとに素材を自動生産（量x${lv}）` + (lv>=5?"・鉄と石も":"") + (lv>=10?"・魂も":"") + "（放置中も生産）";
+  if(key==='tavern') return `仲間の最大Lv ${10+5*lv}（戦士Lv1・魔法使いLv3・僧侶Lv5で解放）`;
+  if(key==='kennel') return `同行できるペット ${lv===0?0:1+Math.floor(lv/4)}匹`;
+  return '';
+}
 function dexUnit(key){ return key.startsWith('boss') ? 10 : 100; }
 
 
@@ -62,17 +109,20 @@ function lvlCap(it){ return LV_CAP[it.r] + 5*(it.capb||0); }
 function uniPower(it){ return ((it.r>=4)?1.5:1.0) * (1 + 0.1*(it.ulv||0)); }
 function fxEff(it){ const em=enhMult(it); return (it.fx||[]).map(([k,v])=>[k, v*(FLATK.has(k)?em:1)]); }
 function fxText(key,v){ const e=EFF[key]; if(!e){ if(key==='boss') return `ボスへのダメージ+${jp(v)}%`; if(key==='multi') return `2連撃率+${jp(v)}%`; if(key==='skill') return `強撃倍率+${Number(v).toFixed(1)}`; return key+'+'+v; } const label=e[1]; if(PCT.has(key)) return `${label}+${jp(v)}%`; if(key==='spd') return `${label}+${Number(v).toFixed(2)}`; return `${label}+${jp(v)}`; }
-function varName(it){ if(it.vt===undefined||it.vt===null) return null; if(it.slot==='武器') return WVAR[it.wt||'sword'][it.vt][0]; if(it.kt===undefined) return null; return KVAR[it.slot][it.kt][it.vt][0]; }
+function wvarDef(wt, vt){ const v=WVAR[wt||'sword']?.[vt]; if(!v) return null; if(Array.isArray(v)) return {name:v[0], bm:v[1], spd:v[2]||0, fx:v[3]||{}, min:v[4]||1}; return {name:v.name||v.n, bm:v.bm??v.mul??1, spd:v.spd||0, fx:v.fx||{}, min:v.min??v.minStage??1}; }
+function kvarDef(slot, kt, vt){ const v=KVAR[slot]?.[kt]?.[vt]; if(!v) return null; if(Array.isArray(v)) return {name:v[0], bm:v[1], fx:v[2]||{}, min:v[3]||1}; return {name:v.name||v.n, bm:v.bm??v.mul??1, fx:v.fx||{}, min:v.min??v.minStage??1}; }
+function kindDef(slot, kt){ const k=KINDS[slot]?.[kt]; if(!k) return {name:slot,bm:1,fx:{},desc:''}; if(Array.isArray(k)) return {name:k[0], bm:k[1]??1, fx:k[2]||{}, desc:k[3]||''}; return {name:k.name||slot, bm:k.bm??1, fx:k.fx||{}, desc:k.desc||''}; }
+function varName(it){ if(it.vt===undefined||it.vt===null) return null; if(it.slot==='武器'){ return wvarDef(it.wt||'sword', it.vt)?.name || null; } if(it.kt===undefined) return null; return kvarDef(it.slot, it.kt, it.vt)?.name || null; }
 function makeNamed(n, stage=1){ const r=n.r, slot=n.slot; let base=SLOT_BASE[slot]*RARITY[r][1]*n.bm; const it={slot,r,lvl:0,base,g:1.0,fx:rollFx(Math.max(1,r),r),nid:n.id,v2:true}; if(slot==='武器'){ it.wt=n.wt; it.base=base*WTYPES[n.wt].atk; if(n.pid) it.pid=n.pid; if(n.look) it.look=n.look; } return it; }
-function pickVar(table, stage, idxMin){ const pool=[]; for(let i=0;i<table.length;i++) if(table[i][idxMin] <= stage) pool.push(i); return choice(pool.length?pool:[0]); }
+function pickVar(table, stage){ const pool=[]; for(let i=0;i<table.length;i++){ const v=table[i]; const min = Array.isArray(v) ? (v.length>=5 ? v[4] : v[3]||1) : (v.min??v.minStage??1); if(min <= stage) pool.push(i);} return choice(pool.length?pool:[0]); }
 function applyBrand(it, vname, stage){ const nn=NOUN[vname]; if(!nn || Math.random()>0.7) return; const pool=[]; for(let i=0;i<PREFIX.length;i++){ const p=PREFIX[i]; if(p[3] <= stage && (nn[1]==='m' || !p[4])) pool.push(i);} if(pool.length){ const i=choice(pool); it.pf=i; it.base*=PREFIX[i][1]; } }
 function rarityUp(it){ const r=it.r; if(r>=4) return; it.base *= RARITY[r+1][1]/RARITY[r][1]; it.r=r+1; const used=new Set((it.fx||[]).map(x=>x[0])); const pool=Object.keys(EFF).filter(k=>!used.has(k)); if(pool.length){ const k=choice(pool); it.fx.push([k, fxValue(k,it.r)]);} if(it.slot==='武器' && it.r>=3 && !it.uid && !it.pid){ const cands=UNIQUES.filter(u=>u.wt===(it.wt||'sword')); if(cands.length){ it.uid=choice(cands).id; it.base*=1.15; } } }
-function makeItem(stage,boss=false,rarity=null,luck=0.0,mtype=null,free=false){ let r; if(rarity===null){ const w=boss?[45,33,16,5,1]:[78,16,5,1,0.1]; const k=1+luck, bias=1+stage/80; const ws=[w[0]]; for(let i=1;i<RARITY.length;i++) ws.push(w[i]*k*Math.pow(bias,i)); r=weightedChoice([0,1,2,3,4],ws);} else r=rarity; const cands=NAMED.filter(n=>n.r===r && !n.only && n.min<=stage && (free || !n.from || (n.from && mtype!==null && n.from.includes(mtype)))); if(cands.length && Math.random() < NAMED_CHANCE[r]) return makeNamed(choice(cands), stage); const slot=choice(SLOTS); let base=SLOT_BASE[slot]*RARITY[r][1]; const it={slot,r,lvl:0,base,g:1.0,fx:rollFx(r+1,r),v2:true}; if(slot==='武器'){ const uniq=(r>=3)?choice(UNIQUES):null; const wt=uniq?uniq.wt:choice(Object.keys(WTYPES)); it.wt=wt; it.base=base*WTYPES[wt].atk*(uniq?1.15:1.0); if(uniq) it.uid=uniq.id; else { const vt=pickVar(WVAR[wt],stage,4); it.vt=vt; it.base*=WVAR[wt][vt][1]; applyBrand(it, WVAR[wt][vt][0], stage); } } else { const kt=rndi(0,KINDS[slot].length-1); it.kt=kt; const vt=pickVar(KVAR[slot][kt],stage,3); it.vt=vt; it.base=base*KINDS[slot][kt].bm*KVAR[slot][kt][vt][1]; applyBrand(it, KVAR[slot][kt][vt][0], stage); } return it; }
+function makeItem(stage,boss=false,rarity=null,luck=0.0,mtype=null,free=false){ let r; if(rarity===null){ const w=boss?[45,33,16,5,1]:[78,16,5,1,0.1]; const k=1+luck, bias=1+stage/80; const ws=[w[0]]; for(let i=1;i<RARITY.length;i++) ws.push(w[i]*k*Math.pow(bias,i)); r=weightedChoice([0,1,2,3,4],ws);} else r=rarity; const cands=NAMED.filter(n=>n.r===r && !n.only && n.min<=stage && (free || !n.from || (n.from && mtype!==null && n.from.includes(mtype)))); if(cands.length && Math.random() < NAMED_CHANCE[r]) return makeNamed(choice(cands), stage); const slot=choice(SLOTS); let base=SLOT_BASE[slot]*RARITY[r][1]; const it={slot,r,lvl:0,base,g:1.0,fx:rollFx(r+1,r),v2:true}; if(slot==='武器'){ const uniq=(r>=3)?choice(UNIQUES):null; const wt=uniq?uniq.wt:choice(Object.keys(WTYPES)); it.wt=wt; it.base=base*WTYPES[wt].atk*(uniq?1.15:1.0); if(uniq) it.uid=uniq.id; else { const vt=pickVar(WVAR[wt],stage); it.vt=vt; const vd=wvarDef(wt,vt); it.base*=vd.bm; applyBrand(it, vd.name, stage); } } else { const kt=rndi(0,KINDS[slot].length-1); it.kt=kt; const kd=kindDef(slot,kt); const vt=pickVar(KVAR[slot][kt],stage); it.vt=vt; const vd=kvarDef(slot,kt,vt); it.base=base*kd.bm*vd.bm; applyBrand(it, vd.name, stage); } return it; }
 function fixItem(it){ if(!it || it.v2) return; const r=it.r, slot=it.slot; const g=it.g||1.0; let base=SLOT_BASE[slot]*RARITY[r][1]; if(slot==='武器') base *= WTYPES[it.wt||'sword'].atk * (it.uid?1.15:1.0); if(it.nid) base *= NAMED_BY_ID[it.nid].bm; it.base=base; it.fx=(it.fx||[]).map(([k,v])=>[k, FLATK.has(k)? v/g : v]); it.lvl=Math.min(it.lvl||0, lvlCap(it)); it.g=1.0; it.v2=true; }
-function itemTitle(it){ if(it.nid) return NAMED_BY_ID[it.nid].name; const vn=varName(it); const brand=(it.pf!==undefined && vn && NOUN[vn]) ? (PREFIX[it.pf][0]+NOUN[vn][0]) : null; if(it.slot==='武器'){ if(it.uid) return UNIQUE_BY_ID[it.uid].name; return brand || vn || WTYPES[it.wt||'sword'].name; } if(it.kt!==undefined) return brand || vn || KINDS[it.slot][it.kt].name; return it.slot; }
+function itemTitle(it){ if(it.nid) return NAMED_BY_ID[it.nid].name; const vn=varName(it); const brand=(it.pf!==undefined && vn && NOUN[vn]) ? (PREFIX[it.pf][0]+NOUN[vn][0]) : null; if(it.slot==='武器'){ if(it.uid) return UNIQUE_BY_ID[it.uid].name; return brand || vn || WTYPES[it.wt||'sword'].name; } if(it.kt!==undefined) return brand || vn || kindDef(it.slot,it.kt).name; return it.slot; }
 function itemName(it){ return (it.lock?'【鍵】':'') + `[${RARITY[it.r][0]}] ${itemTitle(it)}+${it.lvl||0}` + (it.rbn?`（転生${it.rbn}）`:''); }
 function itemSummary(it){ const stat=SLOT_STAT[it.slot]; const parts=[]; if(it.slot==='武器') parts.push(WTYPES[it.wt||'sword'].name); parts.push(`${STAT_LABEL[stat]}+${jp(it.base * enhMult(it))}`); for(const [k,v] of fxEff(it)) parts.push(fxText(k,v)); if(it.uid) parts.push('固有:'+UNIQUE_BY_ID[it.uid].desc); if(it.nid) parts.push('名品:'+NAMED_BY_ID[it.nid].desc); return parts.join(' / '); }
-function itemDetail(it){ const stat=SLOT_STAT[it.slot]; const lines=[itemName(it)]; if(it.slot==='武器'){ const w=WTYPES[it.wt||'sword']; lines.push(`種類: ${w.name}（${w.desc}）`); if(it.vt!==undefined && it.vt!==null){ const vdef=WVAR[it.wt||'sword'][it.vt]; const am=vdef[1], sp=vdef[2], vfx=vdef[3]||{}; const f_=1+0.2*it.r; const extra=[`攻撃力x${am.toFixed(2)}`]; if(sp) extra.push(`攻撃速度${sp>0?'+':''}${sp.toFixed(2)}`); for(const [k,v] of Object.entries(vfx)) extra.push(fxText(k,v*f_)); lines.push('　└ '+(varName(it)||'')+'：'+extra.join(' / ')); } } else if(it.kt!==undefined){ const kd=KINDS[it.slot][it.kt]; lines.push(`種類: ${kd.name}（${kd.desc}）`); if(it.vt!==undefined && it.vt!==null){ const vdef=KVAR[it.slot][it.kt][it.vt]; const bm=vdef[1], vfx=vdef[2]||{}; const f_=1+0.2*it.r; const extra=[`基礎値x${bm.toFixed(2)}`]; for(const [k,v] of Object.entries(vfx)) extra.push(fxText(k,v*f_)); lines.push('　└ '+(varName(it)||'')+'：'+extra.join(' / ')); } } if(it.pf!==undefined){ const pm=PREFIX[it.pf][1], pfx=PREFIX[it.pf][2]||{}; let s=`　└ 銘「${itemTitle(it)}」：基礎値x${pm.toFixed(2)}`; for(const [k,v] of Object.entries(pfx)) s += ' / '+fxText(k, v*(1+0.2*it.r)); lines.push(s); } if(it.rbn) lines.push(`　└ 転生 ${it.rbn}回：基礎値 x${(1+EB_BONUS*it.rbn).toFixed(1)}（転生のたびに永続で+${(EB_BONUS*100).toFixed(0)}%）`); lines.push(`基礎: ${STAT_LABEL[stat]}+${jp(it.base * enhMult(it))}`); lines.push(`強化: +${it.lvl||0}/${lvlCap(it)}（x${enhMult(it).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}）`); for(const [k,v] of fxEff(it)) lines.push(`効果: ${fxText(k,v)}`); if(it.nid) lines.push('名品: '+NAMED_BY_ID[it.nid].desc + (it.look?'（専用デザイン）':'')); if(it.uid) lines.push(`固有効果 x${uniPower(it).toFixed(2)}: `+UNIQUE_BY_ID[it.uid].desc); else if(it.pid) lines.push(`特殊効果 x${uniPower(it).toFixed(2)}`); lines.push(`売値: ${jp(sellValue(it))}G` + (it.lock?'  (ロック中)':'')); return lines.join('\n'); }
+function itemDetail(it){ const stat=SLOT_STAT[it.slot]; const lines=[itemName(it)]; if(it.slot==='武器'){ const w=WTYPES[it.wt||'sword']; lines.push(`種類: ${w.name}（${w.desc}）`); if(it.vt!==undefined && it.vt!==null){ const vd=wvarDef(it.wt||'sword', it.vt); if(vd){ const f_=1+0.2*it.r; const extra=[`攻撃力x${vd.bm.toFixed(2)}`]; if(vd.spd) extra.push(`攻撃速度${vd.spd>0?'+':''}${vd.spd.toFixed(2)}`); for(const [k,v] of Object.entries(vd.fx)) extra.push(fxText(k,v*f_)); lines.push('　└ '+vd.name+'：'+extra.join(' / ')); } } } else if(it.kt!==undefined){ const kd=kindDef(it.slot,it.kt); lines.push(`種類: ${kd.name}（${kd.desc}）`); if(it.vt!==undefined && it.vt!==null){ const vd=kvarDef(it.slot,it.kt,it.vt); if(vd){ const f_=1+0.2*it.r; const extra=[`基礎値x${vd.bm.toFixed(2)}`]; for(const [k,v] of Object.entries(vd.fx)) extra.push(fxText(k,v*f_)); lines.push('　└ '+vd.name+'：'+extra.join(' / ')); } } } if(it.pf!==undefined){ const pm=PREFIX[it.pf][1], pfx=PREFIX[it.pf][2]||{}; let s=`　└ 銘「${itemTitle(it)}」：基礎値x${pm.toFixed(2)}`; for(const [k,v] of Object.entries(pfx)) s += ' / '+fxText(k, v*(1+0.2*it.r)); lines.push(s); } if(it.rbn) lines.push(`　└ 転生 ${it.rbn}回：基礎値 x${(1+EB_BONUS*it.rbn).toFixed(1)}（転生のたびに永続で+${(EB_BONUS*100).toFixed(0)}%）`); lines.push(`基礎: ${STAT_LABEL[stat]}+${jp(it.base * enhMult(it))}`); lines.push(`強化: +${it.lvl||0}/${lvlCap(it)}（x${enhMult(it).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}）`); for(const [k,v] of fxEff(it)) lines.push(`効果: ${fxText(k,v)}`); if(it.nid) lines.push('名品: '+(NAMED_BY_ID[it.nid]?.desc||'') + (it.look?'（専用デザイン）':'')); if(it.uid) lines.push(`固有効果 x${uniPower(it).toFixed(2)}: `+(UNIQUE_BY_ID[it.uid]?.desc||'')); else if(it.pid) lines.push(`特殊効果 x${uniPower(it).toFixed(2)}`); lines.push(`売値: ${jp(sellValue(it))}G` + (it.lock?'  (ロック中)':'')); return lines.join('\n'); }
 function sellValue(it){ return Math.max(1, Math.floor(30 * Math.pow(4,it.r) * Math.pow(1.12, it.lvl||0))); }
 function canRebirth(it){ return !!it && it.r>=4 && (it.lvl||0) >= LV_CAP[4]; }
 function rebirthItem(it){ const n=it.rbn||0; it.base *= (RARITY[0][1]/RARITY[it.r][1]) * ((1+EB_BONUS*(n+1))/(1+EB_BONUS*n)); it.r=0; it.lvl=0; it.rbn=n+1; it.fx=rollFx(1,0); }
@@ -114,15 +164,32 @@ function drawSprite(ctx, grid, x, y, opts={}){ const scale=opts.scale||2; const 
 
 // state
 function newState(){ return { gold:0,debt:DEBT0,cleared:false,mats:Object.fromEntries(ALL_MATS.map(m=>[m,0])), lv:1,exp:0,pts:0,str:0,vit:0,agi:0, stage:1,max_stage:1,gen:0,artifacts:0, equip:Object.fromEntries(SLOTS.map(s=>[s,null])), inv:[], autosell:true, items:Object.fromEntries(ITEMS.map(i=>[i[0],0])), buffs:{atk:0,gold:0,exp:0}, stats:{kills:0,bosses:0,gold_total:0,legend:0,enhanced:0,fused:0,max_hit:0,play:0,best_stage:1,best_lv:1,mythic:0,unique:0}, daily:{date:"",bought:[]}, dg:{best:{},daily:{}}, rb:{atk:0,hp:0,gold:0,exp:0,drop:0}, codex:[], rebooks:0, ach:[], dex:{}, skills:{strike:0,heal:0,focus:0}, luk:0,tec:0, fac:Object.fromEntries(FACILITIES.map(f=>[f[0],0])), mates:Object.fromEntries(MATES.map(m=>[m[0],0])), pets:{}, pet_on:[], farm_acc:0, rarity_ver:2, saved_at:null }; }
-const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, codexIdx:-1, dgIdx:0, rbIdx:-1, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
+const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
 
 function log(msg){ const el=$('log'); const t=new Date().toLocaleTimeString('ja-JP',{hour12:false}); el.textContent = `[${t}] ${msg}\n` + el.textContent.slice(0,4000); }
 function floatText(x,y,text,color='#ffe14a',size=12,life=0.9){ G.floats.push({x,y,text,color,size,life,max:life,vy:-28}); }
 function needBase(what){ if(G.mode!=='base'){ log(`${what}は拠点でのみ行えます（「拠点へ戻る」）。`); return true; } return false; }
 
-function dexBonus(){ return 0.01 * Object.entries(G.s.dex).reduce((a,[k,n])=> a + Math.min(10, Math.floor(n / (k.startsWith('boss')?10:100))), 0); }
+function dexBonus(){ return 0.01 * Object.entries(G.s.dex||{}).reduce((a,[k,n])=> a + Math.min(10, Math.floor(n / (k.startsWith('boss')?10:100))), 0); }
 function achBonus(){ return 0.01 * (G.s.ach||[]).length; }
-function petBonus(){ const b={atk:0,hp:0,def:0,gold:0,exp:0,drop:0}; for(const key of (G.s.pet_on||[])){ const lv=G.s.pets[key]||0; if(!lv) continue; const def=PETS.find(p=>p[0]===key); if(!def) continue; b[def[3]] += def[4]*lv; } return b; }
+function dropsGain(){ const s=G.s; return 3 + Math.floor(s.max_stage/4) + Math.floor(s.lv/10) + (s.gen||0); }
+function checkAch(){
+  const s=G.s;
+  s.stats.best_stage = Math.max(s.stats.best_stage||0, s.max_stage||0);
+  s.stats.best_lv = Math.max(s.stats.best_lv||0, s.lv||0);
+  for(const [name, desc, fn] of ACH){
+    if(!(s.ach||[]).includes(name) && fn(s)){
+      s.ach.push(name);
+      log(`★実績解除「${name}」（攻撃力・HP+1%）`);
+      floatText(CW/2, 135, `実績解除「${name}」`, '#ffe14a', 14, 2.0);
+    }
+  }
+}
+function petBonus(){
+  const b={gold:0,exp:0,spd:0,dodge:0,hp:0,crit:0,drop:0,atk:0,leech:0,critdmg:0,def:0,tp:0};
+  for(const [key,, ,ek,per] of PETS){ if((G.s.pet_on||[]).includes(key) && G.s.pets[key]) b[ek]+=per*G.s.pets[key]; }
+  return b;
+}
 function petSlotN(){ const lv=G.s.fac.kennel||0; return lv===0?0:(1+Math.floor(lv/4)); }
 function curStage(){ if(G.dg) return G.dg.base + (G.dg.floor-1)*DG_BY_ID[G.dg.id].step; return G.s.stage; }
 function stageTheme(){ return ((curStage()-1)/10|0) % THEMES.length; }
@@ -135,52 +202,66 @@ function ownedNamedCount(){ const s=new Set(G.s.codex||[]); for(const sl of SLOT
 
 function calc(){
   const s=G.s;
-  let atk=4 + s.str*2 + s.lv*1.5;
-  let hp=20 + s.vit*6 + s.lv*5;
-  let defn=s.vit*1 + s.str*0.2;
-  let spd=1.0 + s.agi*0.01;
-  let gold=1.0, expm=1.0, drop=1.0;
-  let crit=5 + s.luk*0.1, critdmg=1.5 + s.tec*0.01, dodge=s.agi*0.08 + s.luk*0.04;
-  let leech=0, tpgain=10 + skillVal("focus", s.skills.focus||0), boss=0;
-  const by={atk:0,hp:0,def:0};
-  let wt="sword", uid=null, upower=1.0, multi=0, skill=0;
-  let luck = 0 + s.luk*0.2;
+  const t={atk:0,def:0,hp:0,tp:0,atk_pct:0,hp_pct:0,spd:0,gold_pct:0,exp_pct:0,crit:0,critdmg:0,dodge:0,drop:0,leech:0,boss:0,multi:0,skill:0};
+  let weapon=null, uid=null, upower=1.0;
   for(const slot of SLOTS){
     const it=s.equip[slot]; if(!it) continue;
-    const st=SLOT_STAT[slot];
-    let base = it.base * enhMult(it);
-    let wvfx={}, wflat={atk:0,hp:0,def:0}, wspd=0;
-    if(slot==="武器"){
-      wt=it.wt||"sword"; const vdef=WVAR[wt][it.vt ?? 0];
-      const atkMul=vdef[1], spdMul=vdef[2], vfx=vdef[3]||{};
-      base*=atkMul; wspd=spdMul; wvfx={...vfx};
-      uid = it.uid||null;
-      const pid = it.uid || it.pid;
-      if(pid){ upower=uniPower(it); const pdef=UNIQUE_BY_ID[pid]; const power=(pdef&&pdef.power)?pdef.power:{}; for(const [k,v] of Object.entries(power)){ if(k==="atk"||k==="hp"||k==="def") wflat[k]+=v; else wvfx[k]=(wvfx[k]||0)+v; } }
-      if(it.nid){ const nd=NAMED_BY_ID[it.nid]; for(const [k,v] of Object.entries(nd.nfx||{})){ if(k==="atk"||k==="hp"||k==="def") wflat[k]+=v; else wvfx[k]=(wvfx[k]||0)+v; } if(nd.look==="excalibur") wvfx.exp=(wvfx.exp||0)+20; }
-    } else {
-      const vdef=KVAR[slot][it.kt||0][it.vt??0]; wvfx={...(vdef[2]||{})};
-      if(it.nid){ const nd=NAMED_BY_ID[it.nid]; for(const [k,v] of Object.entries(nd.nfx||{})){ if(k==="atk"||k==="hp"||k==="def") wflat[k]+=v; else wvfx[k]=(wvfx[k]||0)+v; } }
+    const em=enhMult(it), f=1+0.2*it.r;
+    t[SLOT_STAT[slot]] += it.base*em;
+    for(const [k,v] of (it.fx||[])) t[k]=(t[k]||0)+v*(FLATK.has(k)?em:1);
+    if(it.nid && NAMED_BY_ID[it.nid]) for(const [k,v] of Object.entries(NAMED_BY_ID[it.nid].stats||{})) t[k]=(t[k]||0)+v;
+    if(it.pf!==undefined && PREFIX[it.pf]) for(const [k,v] of Object.entries(PREFIX[it.pf][2]||{})) t[k]=(t[k]||0)+v*f;
+    if(it.kt!==undefined){
+      for(const [k,v] of Object.entries(kindDef(slot,it.kt).fx||{})) t[k]=(t[k]||0)+v;
+      if(it.vt!==undefined){
+        const vd=kvarDef(slot,it.kt,it.vt);
+        if(vd) for(const [k,v] of Object.entries(vd.fx||{})) t[k]=(t[k]||0)+v*f;
+      }
     }
-    by[st]+=base; for(const k of ["atk","hp","def"]) by[k]+=wflat[k];
-    const scale=1+0.2*it.r;
-    const applyKV=(k,v)=>{ if(k==="atk") by.atk+=v; else if(k==="hp") by.hp+=v; else if(k==="def") by.def+=v; else if(k==="spd") spd+=v; else if(k==="gold") gold+=v/100; else if(k==="exp") expm+=v/100; else if(k==="drop") drop+=v/100; else if(k==="crit") crit+=v; else if(k==="critdmg") critdmg+=v/100; else if(k==="dodge") dodge+=v; else if(k==="leech") leech+=v; else if(k==="tp") tpgain+=v; else if(k==="boss") boss+=v; else if(k==="multi") multi+=v; else if(k==="skill") skill+=v; else if(k==="luck") luck+=v; };
-    for(const [k,v] of Object.entries(wvfx)) applyKV(k, v*scale);
-    spd += wspd;
-    for(const [k,v] of fxEff(it)) applyKV(k,v);
+    if(slot==='武器'){
+      const wt=it.wt||'sword';
+      t.spd += WTYPES[wt].spd||0;
+      for(const [k,v] of Object.entries(WTYPES[wt].fx||{})) t[k]=(t[k]||0)+v;
+      if(it.vt!==undefined){
+        const vd=wvarDef(wt,it.vt);
+        if(vd){ t.spd += vd.spd||0; for(const [k,v] of Object.entries(vd.fx||{})) t[k]=(t[k]||0)+v*f; }
+      }
+      const pid=it.uid||it.pid;
+      if(pid){
+        uid=pid; upower=uniPower(it);
+        if(UNIQUE_BY_ID[pid]) for(const [k,v] of Object.entries(UNIQUE_BY_ID[pid].stats||{})) t[k]=(t[k]||0)+v*upower;
+      }
+      weapon=wt;
+    }
   }
-  atk+=by.atk; hp+=by.hp; defn+=by.def;
-  const bo=s.rb; const genm=1+s.gen*0.05+s.artifacts*0.01; const dexm=1+dexBonus(); const achm=1+achBonus(); const rbm=1+(bo.atk||0)*0.10; const rbExp=1+(bo.exp||0)*0.15;
-  atk = atk*genm*dexm*achm*rbm;
-  const pet=petBonus(); const lcat=(s.mates&&s.mates.cat)||0;
-  gold = gold * genm * dexm*achm * (1+(bo.gold||0)*0.15) * (1+0.05*lcat) * (1+pet.gold/100) * (s.buffs.gold>0?2:1);
-  expm = expm * genm * dexm*achm * rbExp * (1+0.05*lcat) * (1+pet.exp/100) * (s.buffs.exp>0?2:1);
-  drop = drop * (1+(bo.drop||0)*0.10) * (1+pet.drop/100);
-  const maxhp = hp*genm*dexm*achm*(1+(bo.hp||0)*0.10);
-  const aps = clamp(spd,0.4,6.0);
-  let multiChance = multi;
-  if(uid==="ares") multiChance += 20*upower;
-  return {atk,maxhp,def:defn,aps,gold,exp:expm,drop,crit,critdmg,dodge:clamp(dodge,0,80),leech,tpgain,boss,wt,uid,upower,multi:multiChance,skill,luck,pet};
+  const pb=petBonus();
+  t.gold_pct += pb.gold + 3*(s.fac.bank||0);
+  t.exp_pct += pb.exp + 3*(s.fac.dojo||0);
+  t.spd += pb.spd; t.dodge += pb.dodge; t.hp_pct += pb.hp; t.crit += pb.crit;
+  t.drop += pb.drop; t.atk_pct += pb.atk; t.leech += pb.leech;
+  t.critdmg += pb.critdmg; t.def += pb.def; t.tp += pb.tp;
+  const rb=s.rb||{};
+  t.atk_pct += 3*(rb.atk||0); t.hp_pct += 3*(rb.hp||0);
+  t.gold_pct += 3*(rb.gold||0); t.exp_pct += 3*(rb.exp||0); t.drop += 3*(rb.drop||0);
+  const gm = 1 + 0.25*(s.gen||0) + 0.01*(s.artifacts||0) + 0.01*(s.ach||[]).length + dexBonus();
+  const b=s.buffs||{};
+  return {
+    atk: (5 + s.str*2 + t.atk) * (1 + t.atk_pct/100) * gm * (b.atk>0?1.5:1),
+    maxhp: (50 + s.vit*10 + t.hp) * (1 + t.hp_pct/100) * gm,
+    def: s.vit + t.def,
+    aps: clamp(1 + s.agi*0.03 + t.spd, 0.3, 20.0),
+    tpgain: 5 + t.tp + 0.5*(s.skills.focus||0),
+    crit: Math.min(80.0, 5 + t.crit + s.luk*0.3),
+    critdmg: (150 + t.critdmg + s.tec*2)/100,
+    dodge: Math.min(50.0, t.dodge + s.tec*0.2),
+    drop: 1 + (t.drop + s.luk*0.5)/100,
+    luck: s.luk*0.02,
+    leech: t.leech, boss: t.boss, multi: t.multi, skill: t.skill,
+    wt: weapon, uid, upower,
+    gold: (1 + t.gold_pct/100)*(b.gold>0?2:1),
+    exp: (1 + t.exp_pct/100)*(b.exp>0?2:1),
+    pet: pb
+  };
 }
 
 function spawn(){
@@ -196,21 +277,66 @@ function spawn(){
 
 function checkLevel(){ const s=G.s; while(s.exp >= expNeed(s.lv)){ s.exp -= expNeed(s.lv); s.lv += 1; s.pts += 3; log(`レベルアップ！ Lv${s.lv}（ステータスポイント+3）`); } }
 
-function makeLimited(did){ const pool=NAMED.filter(n=>n.only===did); return makeNamed(choice(pool), 1); }
+function makeLimited(did='relic'){ const pool=NAMED.filter(n=>n.only===did); return makeNamed(weightedChoice(pool, pool.map(n=>1/(n.r-1))), 1); }
 
 function addBolt(){ const pts=[]; let x=HX+90,y=FOOT-90; const tx=MX-20,ty=FOOT-90; const steps=6; for(let i=0;i<=steps;i++){ const t=i/steps; pts.push([x+(tx-x)*t + (i===0||i===steps?0:rnd(-18,18)), y+(ty-y)*t + (i===0||i===steps?0:rnd(-25,25))]); } G.bolts.push({pts,life:0.18,max:0.18}); }
-function addProj(kind){ G.projs.push({kind,t:0,y:FOOT-95}); }
+function addProj(kind, col='#a060ff'){ if(G.projs.length>=6) return; G.projs.push({kind,col,t:0,y:FOOT-62}); }
 
-function weaponProcs(st,dmg){ const uid=st.uid; if(!uid||!G.mon) return; const mon=G.mon, p=st.upower; if(uid==='fenrir'){ if(Math.random()<0.25){ G.freeze_t=Math.max(G.freeze_t,1.0*p); floatText(MX,FOOT-130,'凍結!','#8ad8ff',13,0.8); } } else if(uid==='gungnir'){ addBolt(); const extra=dmg*0.6*p; mon.hp-=extra; floatText(MX+30,FOOT-130,'雷 '+jp(extra),'#ffe86a',12,0.7); } else if(uid==='excalibur'){ G.hp=Math.min(st.maxhp, G.hp + st.maxhp*0.01*p); } else if(uid==='murasame'){ const extra=st.maxhp*0.08*p; mon.hp-=extra; floatText(MX-10,FOOT-140,'水刃 '+jp(extra),'#7ad0ff',11,0.7); } else if(uid==='poseidon'){ if(Math.random()<0.20){ G.freeze_t=Math.max(G.freeze_t,0.6*p); floatText(MX,FOOT-130,'水牢!','#7ad0ff',12,0.7);} } else if(uid==='sol'){ const extra=dmg*0.5*p; mon.hp-=extra; floatText(MX+10,FOOT-145,'閃光 '+jp(extra),'#ffe86a',11,0.7);} }
+function weaponProcs(st,dmg){
+  const uid=st.uid; if(!uid||!G.mon) return;
+  const pw=st.upower, m=G.mon, r=Math.random(); let ex=0, txt='', col='#ffffff';
+  if(uid==='ignis' && r<0.15*pw){ ex=st.atk*1.5*pw; txt='炎上！'; col='#ff7a30'; }
+  else if(uid==='thor' && r<0.20*pw){ ex=st.atk*1.6*pw; txt='落雷！'; col='#ffe14a'; addBolt(); }
+  else if(uid==='breaker' && r<0.08*pw){ ex=st.atk*2*pw; txt='破砕！'; col='#e0e4f0'; }
+  else if(uid==='slayer' && r<0.12*pw){ ex=m.max*(m.boss?0.015:0.03)*pw; txt='竜断！'; col='#ff5a5a'; }
+  else if(uid==='frost' && r<0.10*pw){ G.freeze_t=2.0*pw; floatText(MX,FOOT-130,'凍結！','#8ae0ff',14,1.0); }
+  else if(uid==='quake' && r<0.15*pw){ ex=st.atk*1.2*pw; txt='地揺れ！'; col='#e8c080'; G.freeze_t=1.2*pw; }
+  else if(uid==='tuna' && r<0.08*pw){ G.freeze_t=1.5*pw; floatText(MX,FOOT-130,'ビチビチ！','#8ab8e8',14,1.0); }
+  else if(uid==='excalibur' && r<0.10*pw){ ex=st.atk*3*pw; txt='聖光！'; col='#fff2a0'; G.hp=Math.min(st.maxhp, G.hp + st.maxhp*0.03); }
+  else if(uid==='longinus' && r<0.12*pw){ ex=st.atk*2.5*pw; txt='聖槍！'; col='#ff9ab0'; addBolt(); }
+  if(uid==='darkblade') G.hp=Math.max(1.0, G.hp - st.maxhp*0.004);
+  if(ex){ m.hp-=ex; G.s.stats.max_hit=Math.max(G.s.stats.max_hit||0, ex); floatText(MX+rndi(-20,20), FOOT-135, txt+jp(ex), col, 13, 1.0); }
+}
 
-function fxHit(dmg,crit){ G.atk_t=0.25; G.flash_t=0.15; if(crit) floatText(MX+20,FOOT-95,'CRIT!','#ffd23a',16,0.8); floatText(MX+rnd(-30,30), FOOT-70+rnd(-10,10), '-'+jp(dmg), crit?'#ffd23a':'#fff0a8', crit?14:12, 0.8); if(G.cur_wt==='bow') addProj('arrow'); else if(G.cur_wt==='wand') addProj('orb'); if(G.s.equip['武器'] && G.s.equip['武器'].uid==='gungnir') addBolt(); }
+function fxHit(dmg,crit){
+  if(G.atk_t<=0){
+    G.atk_t=0.12;
+    if(G.cur_wt==='bow') addProj('arrow','#e8d8a8');
+    else if(G.cur_wt==='staff' || G.cur_wt==='tome') addProj('orb', G.cur_col);
+  }
+  G.flash_t=0.07;
+  if(G.text_cd<=0 || crit){
+    G.text_cd=0.18;
+    if(crit) floatText(MX+rndi(-24,24), FOOT-70, '会心！'+jp(dmg), '#ffa030', 14, 0.9);
+    else floatText(MX+rndi(-24,24), FOOT-70, jp(dmg), '#ffffff');
+  }
+}
 
-function matesAct(dt, st){ for(const m of MATES){ const key=m[0], name=m[1], role=m[2], unlock=m[3]; const lv=(G.s.mates&&G.s.mates[key])||0; if(lv<=0) continue; G.mate_acc[key]=(G.mate_acc[key]||0)+dt; if(role==='atk'){ const interval=Math.max(1.2,3.0-lv*0.05); if(G.mate_acc[key]>=interval){ G.mate_acc[key]=0; if(!G.mon) continue; const dmg=st.atk*(0.35+lv*0.03); G.mon.hp-=dmg; floatText(MX+rnd(-20,20),FOOT-150,`${name} ${jp(dmg)}`,'#9ad0ff',10,0.7); if(G.mon.hp<=0){ kill(st); return; } } } else if(role==='mag'){ const interval=Math.max(2.0,5.0-lv*0.08); if(G.mate_acc[key]>=interval){ G.mate_acc[key]=0; if(!G.mon) continue; const dmg=st.atk*(0.8+lv*0.06); G.mon.hp-=dmg; floatText(MX+rnd(-20,20),FOOT-155,`魔法 ${jp(dmg)}`,'#d0a0ff',10,0.7); addProj('orb'); if(G.mon.hp<=0){ kill(st); return; } } } else if(role==='sup'){ const interval=Math.max(4.0,9.0-lv*0.1); if(G.mate_acc[key]>=interval){ G.mate_acc[key]=0; const heal=st.maxhp*Math.min(0.20,0.05+lv*0.003); G.hp=Math.min(st.maxhp,G.hp+heal); floatText(HX+10,FOOT-140,`回復 +${jp(heal)}`,'#80ff9a',10,0.8); } } } }
+function matesAct(dt, st){
+  for(const [key,name,interval,coef,,desc] of MATES){
+    const lv=(G.s.mates&&G.s.mates[key])||0; if(lv<=0) continue;
+    G.mate_acc[key]=(G.mate_acc[key]||0)+dt;
+    if(G.mate_acc[key]<interval) continue;
+    G.mate_acc[key]-=interval;
+    G.mate_t[key]=0.2;
+    const mult=1+0.1*lv;
+    if(key==='priest'){
+      const amt=st.maxhp*0.06*mult;
+      G.hp=Math.min(st.maxhp, G.hp+amt);
+      floatText(HX-40, FOOT-70, '+'+jp(amt), '#60ff80', 11);
+    } else {
+      const dmg=st.atk*coef*mult;
+      G.mon.hp-=dmg;
+      floatText(MX+rndi(-30,30), FOOT-95, jp(dmg), key==='fighter'?'#ff9a6a':'#c08aff', 11);
+      if(G.mon.hp<=0){ kill(st); return; }
+    }
+  }
+}
 
 function kill(st){ const s=G.s, m=G.mon; if(!m) return; const gold=m.gold*st.gold*((G.dg? (1+0.05*(G.dg.floor-1)) * (DG_BY_ID[G.dg.id].gmul||1) : 1)); s.gold+=gold; floatText(MX,FOOT-110,`+${jp(gold)}G`,'#ffe14a',12,1.0); s.stats.kills++; s.stats.gold_total+=gold; if(st.uid==='reaper'){ G.tp=Math.min(TP_MAX, G.tp + 40*st.upower); G.hp=Math.min(st.maxhp, G.hp + st.maxhp*0.02*st.upower); } if(m.boss) s.stats.bosses++; const dk=(m.type===-1?'boss':(m.type===-2?'boss2':String(m.type))); s.dex[dk]=(s.dex[dk]||0)+1; s.exp += m.exp*st.exp*((G.dg? (DG_BY_ID[G.dg.id].emul||1) : 1)); const n=curStage(); const boss=m.boss; for(let i=0;i<(boss?rndi(1,2+Math.floor(n/5)):rndi(0,1+Math.floor(n/8)));i++) s.mats[choice(MATS.slice(0,5))]+=rndi(1,1+Math.floor(n/5)); if(Math.random() < (boss?0.15:0.04)){ s.items.potion=(s.items.potion||0)+1; log('回復薬を拾った。'); } if(boss && Math.random()<0.3){ const k=choice(['atkpot','incense','book']); s.items[k]=(s.items[k]||0)+1; const nm=ITEMS.find(it=>it[0]===k)[1]; log(`${nm}を拾った。`);} if(boss && Math.random()<0.04){ s.items.egg=(s.items.egg||0)+1; log('ペットの卵を拾った！'); } if(boss){ s.mats['魂']=(s.mats['魂']||0)+rndi(1,3); log(`★${m.name}を撃破！ +${jp(gold)}G`); if(!G.dg && n===s.max_stage && n<200){ s.max_stage+=1; log(`ステージ${n+1}が解放された！`);} if(!G.dg && $('chkAdv').checked && s.stage < s.max_stage){ s.stage+=1; $('stageInput').value=s.stage; G.kills=-1; log(`ステージ${s.stage}へ進んだ。`);} if(Math.random()<0.3){ s.artifacts+=1; log('★アーティファクトを入手！（永続で攻撃/HP+1%）'); } }
   if(boss || Math.random() < 0.25*st.drop){ const it=makeItem(n,boss,null,st.luck,(typeof m.type==='number'?m.type:null)); noteItem(it); if(it.r>=3) s.stats.legend++; if(it.r>=4) s.stats.mythic++; if(it.uid||it.pid) s.stats.unique++; if(it.r===0 && s.autosell){ s.gold += sellValue(it); } else if(invRoom()){ s.inv.push(it); if(it.r>0){ log(`ドロップ: ${itemName(it)}`); floatText(HX+40,FOOT-120,`★ ${RARITY[it.r][0]}！`, rarityTextColor(it.r),14,1.4); } refreshEquipIfOpen(); } else { s.gold += sellValue(it); } }
   if(G.dg){ dungeonKill(m,st); if(!G.dg) { checkLevel(); refreshTop(); return; } }
-  checkLevel(); G.kills += 1; spawn(); refreshTop(); }
+  checkLevel(); checkAch(); G.kills += 1; spawn(); refreshTop(); }
 
 function dungeonKill(m, st){ const s=G.s, dg=G.dg; if(!dg) return; const d=DG_BY_ID[dg.id]; const fl=dg.floor, kind=d.kind; const dgGain=(mat,n,frag=false)=>{ s.mats[mat]=(s.mats[mat]||0)+n; if(frag) dg.frag+=n; else dg.mats[mat]=(dg.mats[mat]||0)+n; };
   if(kind==='mats'){ for(const mat of MATS.slice().sort(()=>Math.random()-0.5).slice(0,3)) dgGain(mat, Math.max(1, Math.floor(rndi(10,30)*(1+(fl-1)*0.5)/(mat==='魂'?5:1)))); }
@@ -222,50 +348,102 @@ function dungeonKill(m, st){ const s=G.s, dg=G.dg; if(!dg) return; const d=DG_BY
   else if(kind==='exp' || kind==='gold'){ log(`${fl}階を制覇！`); }
   else { if(d.frag[1]) dgGain('深淵の欠片', rndi(d.frag[0], d.frag[1]) + Math.floor(fl/3), true); let it; if(kind==='limited') it=makeLimited(dg.id); else { const rar=weightedChoice([2,3,4], d.boss); it=makeItem(curStage(), false, rar, st.luck, null, true); } giveItem(it, `${fl}階を制覇！`); }
   if(d.floors && fl >= d.floors){ if(kind==='mats'){ for(const mat of MATS) dgGain(mat, mat==='魂'?100:500); } else if(kind==='souls') dgGain('魂',500); endDungeon('踏破した！', true); return; }
-  dg.floor += 1; s.dg.best[dg.id] = Math.max(s.dg.best[dg.id]||0, dg.floor); G.kills=-1; G.hp = Math.min(st.maxhp, G.hp + st.maxhp*0.25);
+  dg.floor += 1; s.dg.best[dg.id] = Math.max(s.dg.best[dg.id]||0, dg.floor); G.kills=-1; G.hp = Math.min(st.maxhp, G.hp + st.maxhp*0.25); checkAch();
 }
 
-function endDungeon(msg, cleared=false){ if(!G.dg) return; const d=DG_BY_ID[G.dg.id]; const dg=G.dg; if(cleared && d.daily) G.s.dg.daily[dg.id]=new Date().toISOString().slice(0,10); G.s.dg.best[dg.id]=Math.max(G.s.dg.best[dg.id]||0, dg.floor); G.dg=null; const extraMats = Object.entries(dg.mats||{}).filter(([,v])=>v>0).map(([m,v])=>`${m}${jp(v)}`).join(' '); const extra=(extraMats?(' 素材: '+extraMats):'') + (dg.frag?` 深淵の欠片${dg.frag}個`:''); log(`${msg}（${d.name} B${dg.floor}F）${extra}`); G.mode='base'; G.atk_t=0; G.kills=0; G.acc_h=0; G.acc_m=0; G.hp=calc().maxhp; G.tp=0; refreshAll(); }
+function endDungeon(msg, cleared=false){ if(!G.dg) return; const d=DG_BY_ID[G.dg.id], dg=G.dg; if(cleared && d.daily) G.s.dg.daily[dg.id]=dailyKey(); G.s.dg.best[dg.id]=Math.max(G.s.dg.best[dg.id]||0, (cleared && d.floors)?d.floors:dg.floor); G.dg=null; const extraMats = Object.entries(dg.mats||{}).filter(([,v])=>v>0).map(([m,v])=>`${m}${jp(v)}`).join(' '); const extra=(extraMats?(' 素材: '+extraMats):'') + (dg.frag?` 深淵の欠片${dg.frag}個`:''); log(`${msg}（${d.name} B${dg.floor}F）${extra}`); G.mode='base'; G.atk_t=0; G.kills=0; G.acc_h=0; G.acc_m=0; G.hp=calc().maxhp; G.tp=0; checkAch(); refreshAll(); }
 
-function enterDungeon(did='abyss'){ const d=DG_BY_ID[did]; const s=G.s; if(s.stats.best_stage < d.unlock){ log(`まだ入れない。（解放: ステージ${d.unlock}到達）`); return; } if(d.daily && s.dg.daily[did] === new Date().toISOString().slice(0,10)){ log('今日はもう挑戦済み。'); return; } const actualFee = d.daily ? 0 : d.fee; if(actualFee > 0 && s.gold < actualFee){ log(`入場料が足りない（${jp(actualFee)}G必要）。`); return; } if(actualFee>0) s.gold -= actualFee; const base = d.base || Math.max(3, s.max_stage - (d.poff||2)); G.dg={id:did,floor:1,base,mats:{},frag:0}; G.mode='field'; G.kills=0; G.acc_h=0; G.acc_m=0; G.tp = TP_MAX * Math.min(1, 0.1*(s.fac.inn||0)); spawn(); log(`${d.name} B${G.dg.floor}F へ突入！`); closePanel(); refreshAll(); }
+function enterDungeon(did='abyss'){
+  if(needBase('ダンジョンへの入場')) return;
+  const d=DG_BY_ID[did], s=G.s;
+  checkAch();
+  if(s.stats.best_stage < d.unlock){ log(`ステージ${d.unlock}に到達すると入場できます。（あなたの最高: ステージ${s.stats.best_stage}）`); return; }
+  if(d.daily && s.dg.daily[did] === dailyKey()){ log('本日はすでに挑戦済みです（毎日0時に回復）。'); return; }
+  if(s.gold < d.fee){ log('入場料が足りない。'); return; }
+  s.gold -= d.fee;
+  if(d.daily) s.dg.daily[did]=dailyKey();
+  const base = d.base || Math.max(3, s.max_stage - (d.poff||2));
+  G.dg={id:did,floor:1,base,mats:{},frag:0}; G.mode='field'; G.kills=0; G.acc_h=0; G.acc_m=0;
+  G.tp = TP_MAX * Math.min(1, 0.1*(s.fac.inn||0));
+  spawn(); log(`${d.name} B${G.dg.floor}F へ突入！`); closePanel(); refreshAll();
+}
 
-function useItem(key){ const s=G.s; if((s.items[key]||0)<=0) return; if(key==='potion'){ if(G.hp>=calc().maxhp) return; s.items[key]--; const rate=Math.min(1.0,0.5+0.05*(s.fac.inn||0)); G.hp=Math.min(calc().maxhp, G.hp + calc().maxhp*rate); log(`回復薬を使った（HP${Math.round(rate*100)}%回復）`); } else if(key==='tpdrink'){ if(G.tp>=TP_MAX) return; s.items[key]--; G.tp=TP_MAX; log('TPドリンクを使った（TP全回復）'); } else if(key==='atkpot'||key==='incense'||key==='book'){ s.items[key]--; const def=BUFF_OF[key]; s.buffs[def[0]]=Math.max(s.buffs[def[0]]||0, def[1]); log(`${ITEMS.find(i=>i[0]===key)[1]}を使った。`); } else if(key==='reset'){ if(needBase('ステ振り直し')) return; s.items[key]--; const pts=s.pts+s.str+s.vit+s.agi+s.luk+s.tec; s.str=s.vit=s.agi=s.luk=s.tec=0; s.pts=pts; log('ステータスを振り直した。'); } else if(key==='egg'){ if(needBase('孵化')) return; s.items[key]--; hatchEgg(); } refreshTop(); refreshShop(); refreshPet(); }
-function hatchEgg(){ const s=G.s; const keys=PETS.map(p=>p[0]); const w=keys.map(k=> s.pets[k]?1:3); const total=w.reduce((a,b)=>a+b,0); let r=Math.random()*total, idx=0; for(let i=0;i<keys.length;i++){ r-=w[i]; if(r<=0){idx=i;break;} } const key=keys[idx]; const name=PETS[idx][1]; if(s.pets[key]){ s.pets[key]=Math.min(PET_MAX, s.pets[key]+1); log(`卵から${name}が孵った！（既に仲間なのでLv${s.pets[key]}に成長）`); } else { s.pets[key]=1; log(`卵から${name}が孵った！ 新しいペットだ！`); if((s.pet_on||[]).length < petSlotN()) s.pet_on.push(key); } refreshPet(); }
+function useItem(key){ const s=G.s; if((s.items[key]||0)<=0) return; if(key==='potion'){ s.items[key]--; const st=calc(), rate=Math.min(1.0,0.5+0.05*(s.fac.inn||0)); G.hp=Math.min(st.maxhp, G.hp + st.maxhp*rate); floatText(HX+30, FOOT-90, '+'+jp(st.maxhp*rate), '#60ff80', 14, 1.0); } else if(key==='tpdrink'){ s.items[key]--; G.tp=TP_MAX; } else if(key==='atkpot'||key==='incense'||key==='book'){ s.items[key]--; const def=BUFF_OF[key]; s.buffs[def[0]]=def[1]; log(`${BUFF_NAME[def[0]]}！（${def[1]}秒）`); } else if(key==='reset'){ s.items[key]--; const pts=s.pts+s.str+s.vit+s.agi+s.luk+s.tec; s.str=s.vit=s.agi=s.luk=s.tec=0; s.pts=pts; log('ステータスを振り直せる（ポイントが戻った）。'); } else if(key==='egg'){ s.items[key]--; hatchEgg(); } refreshTop(); refreshShop(); refreshPet(); }
+function hatchEgg(){ const s=G.s; const w=PETS.map(p=> s.pets[p[0]]?1:3); const sel=weightedChoice(PETS,w); const [key,name]=sel; if(s.pets[key]){ s.pets[key]=Math.min(PET_MAX, s.pets[key]+1); log(`卵から${name}が孵った！（すでに仲間なのでLv${s.pets[key]}に成長）`); } else { s.pets[key]=1; log(`卵から${name}が孵った！ 新しいペットだ！`); if((s.pet_on||[]).length < petSlotN()) s.pet_on.push(key); } checkAch(); refreshPet(); }
 
 function strike(){ if(!(G.mon && G.mode==='field')) return; const st=calc(); const cost=STRIKE_COST - (st.uid==='sage'?30:0); if(G.tp < cost) return; G.tp -= cost; const dmg = st.atk * (skillVal('strike', G.s.skills.strike||0) + st.skill); G.mon.hp -= dmg; G.s.stats.max_hit=Math.max(G.s.stats.max_hit,dmg); G.atk_t=0.25; G.flash_t=0.15; floatText(MX, FOOT-100, '強撃！ '+jp(dmg), '#ffb030', 15, 1.0); if(G.mon.hp<=0) kill(st); refreshTop(); }
 function heal(){ if(G.tp < HEAL_COST) return; G.tp -= HEAL_COST; const st=calc(); const amount = st.maxhp * skillVal('heal', G.s.skills.heal||0) / 100; G.hp = Math.min(st.maxhp, G.hp + amount); floatText(HX+30, FOOT-90, '+'+jp(amount), '#60ff80', 14, 1.0); refreshTop(); }
 
-function repay(all){ const s=G.s; const amt = all ? Math.min(s.gold, s.debt) : Math.min(Math.floor(s.gold/2), s.debt); if(amt<=0) return; s.gold-=amt; s.debt-=amt; log(`借金を ${jp(amt)}G 返済した。`); if(s.debt<=0 && !s.cleared){ s.debt=0; s.cleared=true; log('借金を完済した！ クリアおめでとう！'); alert('借金を完済した！ クリアおめでとう！'); } refreshTop(); }
+function repay(all){ const s=G.s; const amt = Math.min(Math.floor(s.gold * (all?1:0.5)), s.debt); if(amt<=0) return; s.gold-=amt; s.debt-=amt; log(`${jp(amt)}G 返済した。残り ${jp(s.debt)}G`); if(s.debt<=0 && !s.cleared){ s.debt=0; s.cleared=true; log('借金1,000,000,000ゴールドを完済しました！ おめでとう！ ここからが本番です。'); alert('借金1,000,000,000ゴールドを完済しました！\nおめでとう！ ここからが本番です。'); } checkAch(); refreshTop(); }
 
 // ---------- rendering ----------
 function ensureScene(){ if(G.scene) return; G.scene=$('scene'); G.sctx=G.scene.getContext('2d'); G.sctx.imageSmoothingEnabled=false; }
 
 function drawBg(){
   ensureScene();
-  const key = (G.mode==='base') ? 'town' : String(stageTheme());
+  const key = (G.mode==='base') ? 'town' : String(G.dg ? DG_BY_ID[G.dg.id].theme : stageTheme());
   const bg = getBg(key);
   G.sctx.clearRect(0,0,CW,CH);
   G.sctx.drawImage(bg,0,0);
   G.bgKey = key;
 }
 
+const monsterTintCache=new Map();
+function tintMonster(grid, tier){
+  if(tier<=0) return grid;
+  const key=(grid._id||'')+'|t'+tier;
+  if(grid._id && monsterTintCache.has(key)) return monsterTintCache.get(key);
+  const sw=(c)=>{ if(!c) return null; const r=c.slice(1,3), g=c.slice(3,5), b=c.slice(5,7); return ['#'+r+g+b,'#'+g+r+b,'#'+r+b+g,'#'+b+g+r][tier]; };
+  const out=grid.map(row=>row.map(sw));
+  if(grid._id) tagSprites(out);
+  if(grid._id) monsterTintCache.set(key,out);
+  return out;
+}
 function monsterSprite(){
   if(!G.mon) return S.monsters['0'];
-  return S.monsters[String(G.mon.type)] || S.monsters['0'];
+  const n=curStage();
+  const tier=G.mon.boss ? (Math.floor((n-1)/20)%4) : (Math.floor((n-1)/(2*MONSTER_COUNT))%4);
+  return tintMonster(S.monsters[String(G.mon.type)] || S.monsters['0'], tier);
 }
-function monsterScale(){ if(!G.mon) return 2; if(G.mon.boss) return 3; return 2; }
+function monsterScale(){ return 2; }
 
 function heroDrawPos(){ return {x:HX, y:FOOT}; }
 
+const heroTintCache=new Map(), weaponTintCache=new Map();
+function recolorGrid(grid, map){ return grid.map(row=>row.map(c=>map[c]||c)); }
+function getHeroSprite(){
+  const eq=G.s.equip; const r=(sl)=>eq[sl]?eq[sl].r:-1;
+  const key=`${r('鎧')},${r('足')}`;
+  if(!heroTintCache.has(key)){
+    const map={};
+    if(r('鎧')>=0){ map[HERO_PAL_TUNIC]=GEAR_COL[r('鎧')][0]; map[HERO_PAL_TUNIC2]=GEAR_COL[r('鎧')][1]; }
+    if(r('足')>=0) map[HERO_PAL_BOOTS]=GEAR_COL[r('足')][1];
+    let grid=S.hero;
+    if(Object.keys(map).length){ grid=recolorGrid(S.hero,map); tagSprites(grid); }
+    heroTintCache.set(key,grid);
+  }
+  return heroTintCache.get(key);
+}
+
 function getWeaponSprite(){
   const w = G.s.equip['武器'];
-  if(!w){ const g=S.weapons['sword']; return {grid:g.g, grip:(typeof g.grip==='number'?g.grip:8), kind:'sword'}; }
+  if(!w){ const g=S.weapons['sword']; return {grid:g.g, grip:g.grip, kind:'sword'}; }
   const wt=w.wt||'sword';
-  let g;
-  if(w.look && S.special_weapons[w.look]) g=S.special_weapons[w.look];
-  else g=S.weapons[wt] || S.weapons['sword'];
-  const grip = (typeof g.grip==='number') ? g.grip : (Array.isArray(g.grip)? g.grip[1] : 8);
-  return {grid:g.g, grip, kind:wt};
+  if(w.look && S.special_weapons[w.look]){ const g=S.special_weapons[w.look]; return {grid:g.g, grip:g.grip, kind:wt}; }
+  const g=S.weapons[wt] || S.weapons['sword'];
+  const key=[wt,w.r,w.uid||'',w.nid||''].join('|');
+  let grid;
+  if(weaponTintCache.has(key)) grid=weaponTintCache.get(key);
+  else{
+    const color=(w.uid && UNIQUE_BY_ID[w.uid] && UNIQUE_BY_ID[w.uid].color) || (w.nid && NAMED_BY_ID[w.nid] && NAMED_BY_ID[w.nid].color) || BLADE_COL[w.r] || WEAPON_DEFAULT_BLADE;
+    const map={};
+    if(color!==WEAPON_DEFAULT_BLADE) map[WEAPON_DEFAULT_BLADE]=color;
+    if(w.r>=3 && color===WEAPON_DEFAULT_BLADE) map['#e8bd3a']=BLADE_COL[w.r];
+    grid=Object.keys(map).length?recolorGrid(g.g,map):g.g;
+    if(Object.keys(map).length) tagSprites(grid);
+    weaponTintCache.set(key,grid);
+  }
+  return {grid, grip:(typeof g.grip==='number'?g.grip:8), kind:wt};
 }
 
 function drawScene(dt){
@@ -274,88 +452,102 @@ function drawScene(dt){
   drawBg();
   const t=G.t;
 
-  // ground scroll marker (subtle) when moving
   if(G.mode==='field'){
     ctx.save();
     ctx.strokeStyle='rgba(255,255,255,0.08)';
     ctx.lineWidth=2;
-    const off = (G.scroll%80);
-    for(let x=-80-off; x<CW+80; x+=80){ ctx.beginPath(); ctx.moveTo(x,GROUND+18); ctx.lineTo(x+30,GROUND+18); ctx.stroke(); }
+    const off=(G.scroll%80);
+    for(let x=-80-off;x<CW+80;x+=80){ ctx.beginPath(); ctx.moveTo(x,GROUND+18); ctx.lineTo(x+30,GROUND+18); ctx.stroke(); }
     ctx.restore();
+  } else {
+    BUILDINGS.forEach((b,i)=>{
+      const key=b[0], name=b[1];
+      let spr;
+      if(key==='market') spr=S.market;
+      else if(key==='dungeon') spr=S.gate;
+      else if(key==='altar') spr=S.altar;
+      else{
+        const lv=G.s.fac[key]||0;
+        const tier=lv===0?0:lv<4?1:lv<8?2:3;
+        spr=S.buildings[key][String(tier)]||S.buildings[key]['0'];
+      }
+      const x=40+i*72, y=BASE_Y+(i%3)*7;
+      if(spr) drawSprite(ctx,spr,x,y,{scale:2});
+      const label=FIXED_BLD.has(key)?name:`${name} Lv${G.s.fac[key]||0}`;
+      ctx.save(); ctx.font='bold 9px sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle='#000'; ctx.fillText(label,x+1,y+12);
+      ctx.fillStyle='#fff'; ctx.fillText(label,x,y+11);
+      ctx.restore();
+    });
   }
 
-  // base buildings labels/simple placement
-  if(G.mode==='base'){
-    // draw building sprites
-    const spots = [120, 250, 380, 510, 640, 770];
-    BUILDINGS.forEach((b, i)=>{
-      const key=b[0], name=b[1];
-      const spr = S.buildings[key] ? (S.buildings[key]['1']||S.buildings[key][1]) : null;
-      if(spr) drawSprite(ctx, spr, spots[i]|| (100+i*110), FOOT, {scale:2});
-      ctx.save(); ctx.fillStyle='#fff'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.fillText(name, spots[i]|| (100+i*110), FOOT+14); ctx.restore();
-    });
-    // hero on base
-    const bob = Math.sin(t*3)*2;
-    drawSprite(ctx, S.hero, HX, FOOT + bob, {scale:2});
-  } else {
-    // hero
-    const bob = Math.sin(t*4)*2;
-    const hero = S.hero;
-    // attack lunge
-    const lunge = (G.atk_t>0 ? (G.atk_t/0.25) * 8 : 0);
-    const hx = HX + lunge;
-    drawSprite(ctx, hero, hx, FOOT + bob, {scale:2});
+  // hero, weapon, mates, pets
+  const bob=Math.round(Math.sin(t*(G.atk_t>0?14:3))*(G.mode==='base'?1.5:2));
+  const lunge=(G.atk_t>0?22*(G.atk_t/0.25):0);
+  const hx=HX+lunge, hy=FOOT+bob;
+  drawSprite(ctx,getHeroSprite(),hx,hy,{scale:1});
+  const ws=getWeaponSprite();
+  let ang=0;
+  if(G.mode==='field'){
+    if(G.atk_t>0){
+      const fi=Math.min(SWING_ANGLES.length-1, Math.floor((0.12-Math.min(G.atk_t,0.12))/0.12*SWING_ANGLES.length));
+      ang=SWING_ANGLES[fi]*Math.PI/180;
+    } else ang=({'bow':0,'staff':8,'tome':8}[ws.kind]||0)*Math.PI/180;
+  }
+  const ox=hx+HERO_HAND[0], oy=hy-112+HERO_HAND[1];
+  drawRotatedGrid(ctx,ws.grid,ox,oy,ws.grip,ang,2,G.flash_t>0?'white':null);
+  const handsImg=gridToCanvas(S.hands,1);
+  ctx.drawImage(handsImg,Math.round(ox-9),Math.round(oy-6));
+  let slot=0;
+  for(const m of MATES){
+    if((G.s.mates[m[0]]||0)>0 && S.mates[m[0]]){
+      const x=10+slot*64+(G.mate_t[m[0]]>0?14:0);
+      drawSprite(ctx,S.mates[m[0]],x,FOOT+Math.round(Math.sin(t*3+slot)*1.5),{scale:1.5});
+      slot++;
+    }
+  }
+  (G.s.pet_on||[]).slice(0,3).forEach((key,j)=>{
+    const p=PETS.find(x=>x[0]===key); if(!p) return;
+    const spr=S.monsters[String(p[2])]; if(!spr) return;
+    drawSprite(ctx,spr,hx+150+j*52,FOOT-128+Math.round(Math.sin(t*4+j)*4),{scale:1});
+  });
 
-    // weapon
-    const ws = getWeaponSprite();
-    const grip = ws.grip || [6,6];
-    const ang = (G.atk_t>0 ? (-0.9 + (1-G.atk_t/0.25)*1.6) : -0.5);
-    // draw weapon rotated around grip
-    drawRotatedGrid(ctx, ws.grid, hx + 18, FOOT-52 + bob, grip, ang, 2, G.flash_t>0? 'white': null);
-
-    // monster
+  if(G.mode==='field'){
     if(G.mon){
-      const ms = monsterSprite();
-      const mScale = monsterScale();
-      const slide = Math.max(0, 1 - G.spawn_t/0.35);
-      const mx = MX + slide*120;
-      const my = FOOT;
-      const flash = (G.flash_t>0 ? 'white' : null);
-      drawSprite(ctx, ms, mx, my, {scale:mScale, flash});
-      // hp bar
-      const size = ms.length*mScale;
-      const top = my - size;
-      const ratio = Math.max(0, G.mon.hp)/G.mon.max;
-      ctx.fillStyle='#203020'; ctx.fillRect(mx-50, top-14, 100, 8);
-      ctx.fillStyle='#40d060'; ctx.fillRect(mx-49, top-13, 98*ratio, 6);
-      ctx.strokeStyle='#000'; ctx.strokeRect(mx-50, top-14, 100, 8);
-      if(G.mon.boss){ ctx.fillStyle='#ff7070'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.fillText('BOSS', mx, top-20); }
-      ctx.fillStyle='#fff'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText(G.mon.name, mx, top-28 - (G.mon.boss?12:0));
+      const ms=monsterSprite(), mScale=monsterScale();
+      const slide=Math.max(0,1-G.spawn_t/0.35);
+      const mx=MX+slide*320+(G.flash_t>0?(Math.random()<0.5?-3:3):0);
+      const my=FOOT+Math.round(Math.sin(t*4)*2);
+      const flash=(G.flash_t>0?'white':(G.freeze_t>0?'ice':null));
+      drawSprite(ctx,ms,mx,my,{scale:mScale,flash});
+      const size=ms.length*mScale, top=my-size;
+      const ratio=Math.max(0,G.mon.hp)/G.mon.max;
+      ctx.fillStyle='#301010'; ctx.fillRect(mx-50,top-14,100,8);
+      ctx.fillStyle='#e04040'; ctx.fillRect(mx-49,top-13,98*ratio,6);
+      ctx.strokeStyle='#000'; ctx.strokeRect(mx-50,top-14,100,8);
+      if(G.mon.boss){ ctx.fillStyle='#ff5050'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.fillText('BOSS',mx,top-28); }
+      ctx.fillStyle='#fff'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText(G.mon.name,mx,top-(G.mon.boss?42:18));
     }
-
-    // projectiles
     for(const pr of G.projs){
-      const fr = pr.t/0.18; const x = HX+95 + (MX-40-HX-95)*fr; const y=pr.y;
-      if(pr.kind==='arrow'){ ctx.strokeStyle='#ddd'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+34,y); ctx.stroke(); ctx.fillStyle='#fff'; ctx.fillRect(x+32,y-2,4,4); }
-      else { ctx.fillStyle='#a060ff'; ctx.beginPath(); ctx.arc(x+8,y,7,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#ffd8ff'; ctx.beginPath(); ctx.arc(x+6,y-2,3,0,Math.PI*2); ctx.fill(); }
+      const fr=pr.t/0.18; const x=HX+95+(MX-40-HX-95)*fr; const y=pr.y;
+      if(pr.kind==='arrow'){ ctx.strokeStyle='#e8d8a8'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+34,y); ctx.stroke(); ctx.fillStyle='#fff'; ctx.fillRect(x+32,y-2,4,4); }
+      else { ctx.fillStyle=pr.col||'#a060ff'; ctx.beginPath(); ctx.arc(x+8,y,7,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=1; ctx.stroke(); }
     }
-    // bolts
     for(const bl of G.bolts){
-      ctx.save(); ctx.globalAlpha=Math.max(0, bl.life/bl.max); ctx.strokeStyle='#ffe86a'; ctx.lineWidth=3; ctx.beginPath();
-      bl.pts.forEach((p,i)=>{ if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]); }); ctx.stroke();
-      ctx.strokeStyle='#ffffff'; ctx.lineWidth=1; ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.globalAlpha=Math.max(0,bl.life/bl.max); ctx.strokeStyle='#fff27a'; ctx.lineWidth=3; ctx.beginPath();
+      bl.pts.forEach((p,i)=>{ if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]); }); ctx.stroke(); ctx.restore();
     }
   }
 
   // floats
   for(const f of G.floats){
-    ctx.save(); ctx.globalAlpha=Math.max(0, Math.min(1, f.life/0.25)); ctx.fillStyle=f.color; ctx.font=`bold ${f.size}px sans-serif`; ctx.textAlign='center'; ctx.fillText(f.text, f.x, f.y); ctx.restore();
+    ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,f.life/0.25)); ctx.fillStyle=f.color; ctx.font=`bold ${f.size}px sans-serif`; ctx.textAlign='center'; ctx.fillText(f.text,f.x,f.y); ctx.restore();
   }
 
   // scene label
   ctx.save(); ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillRect(8,8,240,22); ctx.fillStyle='#fff'; ctx.font='13px sans-serif'; ctx.textAlign='left';
-  const label = (G.mode==='base') ? '拠点の街' : (G.dg ? `${DG_BY_ID[G.dg.id].name} B${G.dg.floor}F` : `ステージ ${G.s.stage}`);
-  ctx.fillText(label, 14, 24); ctx.restore();
+  const label=(G.mode==='base')?'拠点の街':(G.dg?`${DG_BY_ID[G.dg.id].name} B${G.dg.floor}F`:`ステージ ${G.s.stage}`);
+  ctx.fillText(label,14,24); ctx.restore();
 }
 
 function drawRotatedGrid(ctx, grid, x, y, grip, angle, scale=2, flash=null){
@@ -538,22 +730,25 @@ function itemPower(it){ const st=SLOT_STAT[it.slot]; let v=it.base*enhMult(it); 
 function fuseSelected(){
   if(needBase('錬成')) return;
   const s=G.s; if(!G.sel || G.sel.src!=='inv' || !s.inv[G.sel.index]){ log('錬成する装備を持ち物から選んでください。'); return; }
-  const base=s.inv[G.sel.index]; if(base.r>=4){ log('これ以上は錬成できない。'); return; }
-  // find same slot+rarity (including selected)
-  const same=[]; for(let i=0;i<s.inv.length;i++){ const it=s.inv[i]; if(it.slot===base.slot && it.r===base.r) same.push(i); }
-  if(same.length < 3){ log('同じ部位・同じレアリティの装備が3つ必要です。'); return; }
-  // consume 3 (prefer non-locked, include selected)
-  const picks=[]; if(!base.lock) picks.push(G.sel.index);
-  for(const i of same){ if(picks.length>=3) break; if(!picks.includes(i) && !s.inv[i].lock) picks.push(i); }
-  if(picks.length<3){ log('ロックされていない素材が足りない。'); return; }
-  picks.sort((a,b)=>b-a);
-  const mats=picks.map(i=>s.inv.splice(i,1)[0]);
-  const it=mats[0];
-  rarityUp(it);
-  s.inv.push(it);
+  const it=s.inv[G.sel.index], r=it.r;
+  if(r>=RARITY.length-1){ log('最高レア度の装備はこれ以上錬成できません。'); return; }
+  const pool=s.inv.filter(x=>x.r===r && !x.lock && x!==it);
+  if(it.lock || pool.length<2){ log('ロックされていない同レア度の装備が3個必要です（選択した装備を含む）。'); return; }
+  const cost=(r+1)*2;
+  if((s.mats['魂']||0)<cost){ log(`錬成には魂が${cost}個必要です。`); return; }
+  s.mats['魂']-=cost;
+  const consume=[it, pool[0], pool[1]];
+  for(const x of consume){ const i=s.inv.indexOf(x); if(i>=0) s.inv.splice(i,1); }
+  const nw=makeItem(s.max_stage,false,r+1,0,null,true);
+  noteItem(nw);
+  s.inv.push(nw);
   s.stats.fused=(s.stats.fused||0)+1;
-  G.sel={src:'inv', index:s.inv.length-1};
-  log(`錬成成功！ ${itemName(it)} になった。`);
+  if(nw.r>=3) s.stats.legend=(s.stats.legend||0)+1;
+  if(nw.r>=4) s.stats.mythic=(s.stats.mythic||0)+1;
+  if(nw.uid||nw.pid) s.stats.unique=(s.stats.unique||0)+1;
+  checkAch();
+  G.sel=null;
+  log(`錬成成功！ ${itemName(nw)} を入手！`);
   refreshEquip(); refreshTop();
 }
 
@@ -599,44 +794,93 @@ function buyMat(m,n){ if(needBase('素材購入')) return; const s=G.s; const pr
 function sellMat(m,n){ if(needBase('素材売却')) return; const s=G.s; n=Math.max(0, Math.min(n, Math.floor(s.mats[m]||0))); if(n<=0) return; const gain=Math.max(1, Math.floor(MAT_PRICE[m]/2))*n; s.mats[m]-=n; s.gold+=gain; refreshShop(); refreshTop(); }
 
 // ---------- smith ----------
+function smithCosts(it){
+  const r=it.r, n=it.lvl||0;
+  return {enh:[Math.floor(400*Math.pow(1.27,n)),2*(1+n),1+n,Math.floor(n/5),Math.max(0.35,1-0.006*n)],
+          val:[Math.floor(20000*Math.pow(2.5,r)),20*(r+1),0],
+          eff:[Math.floor(50000*Math.pow(3,r)),0,3*(r+1)],
+          all:[Math.floor(150000*Math.pow(3,r)),0,8*(r+1)]};
+}
+function smithPay(g=0,iron=0,stone=0,soul=0){
+  const s=G.s;
+  if(s.gold<g || (s.mats['鉄']||0)<iron || (s.mats['石']||0)<stone || (s.mats['魂']||0)<soul){ log('必要なゴールド/素材が足りない。'); return false; }
+  s.gold-=g; s.mats['鉄']-=iron; s.mats['石']-=stone; s.mats['魂']-=soul; return true;
+}
+function smithItem(){ if(needBase('工房の作業')) return null; const e=G.smithEntries?.[G.smithIdx]; return e?e.it:null; }
 function refreshSmith(){
   const s=G.s;
   const list=$('smithList'); list.innerHTML='';
-  // include equipped and inv
-  const entries=[];
-  for(const slot of SLOTS){ if(s.equip[slot]) entries.push({src:'eq',slot,it:s.equip[slot]}); }
-  s.inv.forEach((it,i)=>entries.push({src:'inv',index:i,it}));
+  const eq=SLOTS.map(sl=>s.equip[sl]).filter(Boolean);
+  const inv=s.inv.slice().sort((a,b)=> (b.r-a.r) || SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot) || ((b.lvl||0)-(a.lvl||0)));
+  const entries=eq.concat(inv).map(it=>({it}));
   G.smithEntries=entries;
+  if(G.smithIdx<0 || G.smithIdx>=entries.length) G.smithIdx=entries.length?0:-1;
   entries.forEach((e,idx)=>{
     const li=document.createElement('li');
     li.className = (G.smithIdx===idx)?'sel':'';
     li.style.color=rarityColor(e.it.r);
-    li.textContent = (e.src==='eq'?'[装備] ':'') + itemName(e.it);
-    li.onclick=()=>{ G.smithIdx=idx; refreshSmith(); };
+    li.textContent = (idx<eq.length?'【装備中】':'') + itemName(e.it);
+    li.onclick=()=>{ G.smithIdx=idx; G.smithFxIdx=0; refreshSmith(); };
     list.appendChild(li);
   });
   const det=$('smithDetail'); const act=$('smithActions'); act.innerHTML='';
   const cur = entries[G.smithIdx]?.it || null;
-  if(!cur){ det.textContent='左の一覧から装備を選んでください。'; det.style.color='#666'; $('fxList').innerHTML=''; return; }
+  if(!cur){ det.textContent='左の一覧から、強化・調整したい装備を選んでください。（強化と効果の変更は、拠点でのみ行えます）'; det.style.color='#666'; $('fxList').innerHTML=''; return; }
   det.style.color='#222'; det.textContent=itemDetail(cur);
-  // fx list
+  if(G.smithFxIdx >= (cur.fx||[]).length) G.smithFxIdx=0;
   const fx=$('fxList'); fx.innerHTML='';
-  (cur.fx||[]).forEach(([k,v],i)=>{
-    const li=document.createElement('li'); li.textContent=fxText(k, v*(FLATK.has(k)?enhMult(cur):1)); li.style.cursor='default'; fx.appendChild(li);
+  fxEff(cur).forEach(([k,v],i)=>{
+    const li=document.createElement('li'); li.textContent=fxText(k,v);
+    li.className = (G.smithFxIdx===i)?'sel':'';
+    li.onclick=()=>{ G.smithFxIdx=i; refreshSmith(); };
+    fx.appendChild(li);
   });
-  // actions
-  const mkBtn=(label,fn)=>{ const b=document.createElement('button'); b.textContent=label; b.onclick=fn; act.appendChild(b); };
-  mkBtn(`強化する（${smithCost(cur)}G / ${smithMatCost(cur)}）`, ()=>smithEnhance(cur));
-  mkBtn('効果を付け足す（素材消費）', ()=>smithAddFx(cur));
-  mkBtn('効果を別のものに変える（素材消費）', ()=>smithRerollFx(cur));
+  const c=smithCosts(cur), enh=c.enh;
+  const enhTxt = (cur.lvl||0)>=lvlCap(cur) ? `強化上限です（+${lvlCap(cur)}）` : `強化: ${jp(enh[0])}G / 鉄${enh[1]} / 石${enh[2]}` + (enh[3]?` / 魂${enh[3]}`:'') + ` 成功率${Math.round(enh[4]*100)}%`;
+  const mkBtn=(label,fn,disabled=false)=>{ const b=document.createElement('button'); b.textContent=label; b.disabled=disabled; b.onclick=fn; act.appendChild(b); };
+  mkBtn(enhTxt, ()=>smithEnhance(), (cur.lvl||0)>=lvlCap(cur));
+  mkBtn(`効果の数値を振り直す: ${jp(c.val[0])}G / 鉄${c.val[1]}`, ()=>smithRerollValues());
+  mkBtn(`選んだ効果を別の効果に変える: ${jp(c.eff[0])}G / 魂${c.eff[2]}`, ()=>smithChangeEffect(), !(cur.fx||[]).length);
+  mkBtn(`全ての効果を引き直す: ${jp(c.all[0])}G / 魂${c.all[2]}`, ()=>smithRerollAll());
 }
-function smithCost(it){ return Math.floor(50 * Math.pow(1.35, it.lvl||0) * (1+it.r)); }
-function smithMatCost(it){ return (it.r>=3?'鉄':'石') + 'x' + (2 + Math.floor((it.lvl||0)/5)); }
-function smithCanPay(it){ const s=G.s; const g=smithCost(it); const mat=(it.r>=3?'鉄':'石'); const n=(2+Math.floor((it.lvl||0)/5)); return s.gold>=g && (s.mats[mat]||0)>=n; }
-function smithPay(it){ const s=G.s; s.gold-=smithCost(it); const mat=(it.r>=3?'鉄':'石'); const n=(2+Math.floor((it.lvl||0)/5)); s.mats[mat]-=n; }
-function smithEnhance(it){ if(needBase('強化')) return; if((it.lvl||0)>=lvlCap(it)){ log('これ以上強化できない。'); return; } if(!smithCanPay(it)){ log('強化に必要なゴールド/素材が足りない。'); return; } smithPay(it); it.lvl=(it.lvl||0)+1; G.s.stats.enhanced=(G.s.stats.enhanced||0)+1; log(`${itemTitle(it)} を強化した！（+${it.lvl}）`); refreshSmith(); refreshTop(); }
-function smithAddFx(it){ if(needBase('効果追加')) return; const s=G.s; const cost=500*(1+it.r); if(s.gold<cost || (s.mats['魔石']||0)<2){ log('効果追加には 500Gx(レア+1) と 魔石2個 が必要。'); return; } if((it.fx||[]).length>=6){ log('これ以上効果を付けられない。'); return; } s.gold-=cost; s.mats['魔石']-=2; const used=new Set((it.fx||[]).map(x=>x[0])); const pool=Object.keys(EFF).filter(k=>!used.has(k)); if(!pool.length){ log('付けられる効果がない。'); return; } const k=choice(pool); it.fx.push([k,fxValue(k,it.r)]); log(`効果が付いた: ${fxText(k,it.fx[it.fx.length-1][1])}`); refreshSmith(); refreshTop(); }
-function smithRerollFx(it){ if(needBase('効果変更')) return; const s=G.s; if(!it.fx || !it.fx.length){ log('変更できる効果がない。'); return; } const cost=300*(1+it.r); if(s.gold<cost || (s.mats['魔石']||0)<1){ log('効果変更には 300Gx(レア+1) と 魔石1個 が必要。'); return; } const idx=rndi(0,it.fx.length-1); const old=it.fx[idx][0]; const used=new Set(it.fx.map(x=>x[0])); const pool=Object.keys(EFF).filter(k=>!used.has(k) || k===old); const k=choice(pool); s.gold-=cost; s.mats['魔石']-=1; it.fx[idx]=[k,fxValue(k,it.r)]; log(`効果が変わった: ${fxText(k,it.fx[idx][1])}`); refreshSmith(); refreshTop(); }
+function smithEnhance(){
+  const it=smithItem(); if(!it) return;
+  if((it.lvl||0)>=lvlCap(it)){ log('強化上限です（転生ショップで上限を広げられます）。'); return; }
+  const [g,iron,stone,soul,rate]=smithCosts(it).enh;
+  if(!smithPay(g,iron,stone,soul)) return;
+  if(Math.random()<rate){ it.lvl=(it.lvl||0)+1; G.s.stats.enhanced=(G.s.stats.enhanced||0)+1; log(`強化成功！ ${itemName(it)}`); }
+  else log('強化失敗…');
+  checkAch(); refreshEquipIfOpen(); refreshSmith(); refreshTop();
+}
+function smithRerollValues(){
+  const it=smithItem(); if(!it) return;
+  const [g,iron]=smithCosts(it).val;
+  if(!smithPay(g,iron)) return;
+  for(const fx of it.fx) fx[1]=fxValue(fx[0],it.r);
+  log(`効果の数値を振り直した。 ${itemName(it)}`);
+  refreshEquipIfOpen(); refreshSmith(); refreshTop();
+}
+function smithChangeEffect(){
+  const it=smithItem(); if(!it) return;
+  if(!it.fx || G.smithFxIdx>=it.fx.length || G.smithFxIdx<0){ log('変更する効果を、一覧から選んでください。'); return; }
+  const [g,,soul]=smithCosts(it).eff;
+  if(!smithPay(g,0,0,soul)) return;
+  const used=new Set(it.fx.map(x=>x[0]));
+  const pool=Object.keys(EFF).filter(k=>!used.has(k));
+  if(!pool.length){ log('変更できる効果がない。'); return; }
+  const k=choice(pool);
+  it.fx[G.smithFxIdx]=[k,fxValue(k,it.r)];
+  log(`効果を変更した。 ${itemName(it)}`);
+  refreshEquipIfOpen(); refreshSmith(); refreshTop();
+}
+function smithRerollAll(){
+  const it=smithItem(); if(!it) return;
+  const [g,,soul]=smithCosts(it).all;
+  if(!smithPay(g,0,0,soul)) return;
+  it.fx=rollFx((it.fx||[]).length,it.r); G.smithFxIdx=0;
+  log(`全ての効果を引き直した。 ${itemName(it)}`);
+  refreshEquipIfOpen(); refreshSmith(); refreshTop();
+}
 
 // ---------- status/skills/fac/mates/pets ----------
 function refreshStatus(){
@@ -666,10 +910,12 @@ function refreshSkill(){
 }
 function refreshFac(){
   const s=G.s; const box=$('facList'); box.innerHTML='';
-  for(const f of FACILITIES){ const [key,name,maxLv,baseCost]=f; const lv=s.fac[key]||0; const goldCost=Math.floor(baseCost*Math.pow(1.8,lv)); const wood=10*(lv+1); const stone=5*(lv+1);
+  for(const f of FACILITIES){
+    const [key,name,maxLv,baseCost]=f; const lv=s.fac[key]||0;
+    const goldCost=Math.floor(baseCost*Math.pow(1.8,lv)); const wood=10*(lv+1); const stone=5*(lv+1);
     const row=document.createElement('div'); row.className='box'; row.style.margin='6px 0';
-    row.innerHTML=`<b>${name}</b> Lv ${lv}/${maxLv}<div class="small">${facDesc(key,lv)}</div>` + (lv<maxLv?`<div class="small muted">強化費用: ${jp(goldCost)}G / 木材${wood} / 石${stone}</div>`:'<div class="small muted">最大</div>');
-    const b=document.createElement('button'); b.textContent='強化'; b.disabled=lv>=maxLv; b.style.marginTop='6px';
+    row.innerHTML=`<b>${name}</b> Lv ${lv}/${maxLv}<div class="small">${esc(facDesc(key,lv))}` + (lv<maxLv?` → ${esc(facDesc(key,lv+1))}`:'') + `</div>` + (lv<maxLv?`<div class="small muted">強化費用: ${jp(goldCost)}G / 木材${wood} / 石${stone}</div>`:'<div class="small muted">最大</div>');
+    const b=document.createElement('button'); b.textContent='建設/強化'; b.disabled=lv>=maxLv; b.style.marginTop='6px';
     b.onclick=()=>{ if(needBase('施設の建設・強化')) return; if(s.fac[key]>=maxLv) return; if(s.gold<goldCost|| (s.mats['木材']||0)<wood || (s.mats['石']||0)<stone){ log('建設に必要なゴールド/木材/石が足りない。'); return; } s.gold-=goldCost; s.mats['木材']-=wood; s.mats['石']-=stone; s.fac[key]++; log(`${name}を強化した！（Lv${s.fac[key]}）`); refreshFac(); refreshTop(); };
     row.appendChild(b); box.appendChild(row);
   }
@@ -677,38 +923,48 @@ function refreshFac(){
 function refreshMate(){
   const s=G.s; const box=$('mateList'); box.innerHTML='';
   const maxLv=10+5*(s.fac.tavern||0);
-  for(const m of MATES){ const [key,name,role,need,desc]=m; const lv=s.mates[key]||0; const unlocked=(s.fac.tavern||0)>=need; const cost=Math.floor(2000*Math.pow(1.4,lv));
+  for(const [key,name,interval,coef,need,desc] of MATES){
+    const lv=s.mates[key]||0; const unlocked=(s.fac.tavern||0)>=need; const cost=Math.floor(2000*Math.pow(1.4,lv));
     const row=document.createElement('div'); row.className='box'; row.style.margin='6px 0';
-    row.innerHTML=`<b>${name}</b> ${lv>0?('Lv '+lv):'未雇用'} <span class="small muted">(${ {atk:'攻撃',mag:'魔法',sup:'回復',cat:'金策'}[role]||role })</span><div class="small">${desc}</div><div class="small muted">${unlocked?`次の費用: ${jp(cost)}G / 最大Lv ${maxLv}`:`酒場Lv${need}で解放`}</div>`;
+    const spr=S.mates[key] ? `<img src="${gridToCanvas(S.mates[key],2).toDataURL()}" style="width:56px;height:40px;image-rendering:pixelated;vertical-align:middle;margin-right:8px">` : '';
+    row.innerHTML=spr+`<b>${name}</b> ${lv>0?('Lv '+lv):'未雇用'} <span class="small muted">(${interval}秒ごと)</span><div class="small">${esc(desc)}</div><div class="small muted">${unlocked?(lv<maxLv?`${lv?'強化':'雇用'}費: ${jp(cost)}G / 最大Lv ${maxLv}`:'最大Lv'):`酒場Lv${need}で解放`}</div>`;
     const b=document.createElement('button'); b.textContent = lv>0 ? '強化' : '雇う'; b.style.marginTop='6px'; b.disabled = !unlocked || lv>=maxLv;
-    b.onclick=()=>{ if(needBase('仲間の雇用・強化')) return; if((s.fac.tavern||0)<need){ log(`酒場Lv${need}にすると雇えます。`); return; } if(s.mates[key]>=maxLv){ log('最大Lvです。酒場を強化してください。'); return; } if(s.gold<cost){ log('ゴールドが足りない。'); return; } s.gold-=cost; s.mates[key]++; log(`${name}がLv${s.mates[key]}になった！`); refreshMate(); refreshTop(); };
+    b.onclick=()=>{ if(needBase('仲間の雇用・強化')) return; if((s.fac.tavern||0)<need){ log(`酒場Lv${need}にすると雇えます。`); return; } if(s.mates[key]>=maxLv){ log('最大Lvです。酒場を強化すると上限が上がります。'); return; } if(s.gold<cost){ log('ゴールドが足りない。'); return; } s.gold-=cost; s.mates[key]++; log(lv>0?`${name}がLv${s.mates[key]}になった！`:`${name}が仲間になった！`); checkAch(); refreshMate(); refreshTop(); };
     row.appendChild(b); box.appendChild(row);
   }
 }
+function petEffectText(fmt, per, lv){ return fmt.replace(/\{:\.2f\}/g, (per*lv).toFixed(2)).replace(/\{:\.1f\}/g, jp(per*lv)); }
 function refreshPet(){
   const s=G.s; const box=$('petList'); box.innerHTML='';
   const slots=petSlotN();
-  box.innerHTML=`<div class="small muted">同行スロット: ${(s.pet_on||[]).length}/${slots}（犬小屋で増加）</div>`;
-  for(const p of PETS){ const [key,name,desc,statk,per]=p; const lv=s.pets[key]||0; if(!lv) continue; const on=(s.pet_on||[]).includes(key); const cost=Math.floor(1000*Math.pow(1.4,lv));
+  box.innerHTML=`<div class="small muted">同行スロット: ${(s.pet_on||[]).length}/${slots}（ペット小屋で増加）　未入手のペットは卵から孵化すると分かります。</div>`;
+  for(const [key,name,idx,ek,per,fmt] of PETS){
+    const lv=s.pets[key]||0; const on=(s.pet_on||[]).includes(key);
+    const cost=Math.floor(1000*Math.pow(1.4,lv));
+    const spr = S.monsters[String(idx)] ? `<img src="${gridToCanvas(S.monsters[String(idx)],2,lv?null:'sil').toDataURL()}" style="width:48px;height:48px;image-rendering:pixelated;vertical-align:middle;margin-right:8px">` : '';
     const row=document.createElement('div'); row.className='box'; row.style.margin='6px 0';
-    row.innerHTML=`<b>${name}</b> Lv ${lv}/${PET_MAX} ${on?'<span style="color:#0a0">(同行中)</span>':''}<div class="small">効果: ${statk} +${per*lv}</div><div class="small muted">育成費用: ${jp(cost)}G</div>`;
-    const b1=document.createElement('button'); b1.textContent = on?'外す':'連れていく'; b1.style.margin='6px 6px 0 0';
-    b1.onclick=()=>{ if(on){ s.pet_on=s.pet_on.filter(x=>x!==key); } else { if((s.pet_on||[]).length>=slots){ log('同行枠がいっぱい。犬小屋を強化すると増えます。'); return; } s.pet_on.push(key);} refreshPet(); refreshTop(); };
-    const b2=document.createElement('button'); b2.textContent='育成'; b2.disabled=lv>=PET_MAX;
-    b2.onclick=()=>{ if(needBase('ペットの育成')) return; if(lv>=PET_MAX) return; if(s.gold<cost){ log('ゴールドが足りない。'); return; } s.gold-=cost; s.pets[key]++; log(`${name}がLv${s.pets[key]}になった！`); refreshPet(); refreshTop(); };
+    row.innerHTML=spr + (lv
+      ? `<b>${name}</b> Lv ${lv}/${PET_MAX} ${on?'<span style="color:#0a0">【同行中】</span>':''}<div class="small">${esc(petEffectText(fmt,per,lv))}</div><div class="small muted">${lv<PET_MAX?`育成: ${jp(cost)}G`:'最大Lv'}</div>`
+      : '<b>？？？（未入手）</b><div class="small">効果: ？？？</div><div class="small muted">卵から孵化すると分かる</div>');
+    const b1=document.createElement('button'); b1.textContent = on?'同行を外す':'同行する'; b1.style.margin='6px 6px 0 0'; b1.disabled=!lv;
+    b1.onclick=()=>{ if(on){ s.pet_on=s.pet_on.filter(x=>x!==key); } else { if((s.pet_on||[]).length>=slots){ log('同行枠がありません。ペット小屋を強化すると増えます。'); return; } s.pet_on.push(key);} refreshPet(); refreshTop(); };
+    const b2=document.createElement('button'); b2.textContent='育成'; b2.disabled=!lv||lv>=PET_MAX;
+    b2.onclick=()=>{ if(needBase('ペットの育成')) return; if(lv>=PET_MAX) return; if(s.gold<cost){ log('ゴールドが足りない。'); return; } s.gold-=cost; s.pets[key]=lv+1; log(`${name}がLv${s.pets[key]}になった！`); checkAch(); refreshPet(); refreshTop(); };
     row.append(b1,b2); box.appendChild(row);
   }
   $('petEggInfo').textContent = `ペットの卵: ${s.items.egg||0}個`;
 }
-function hatchFromUI(){ if(needBase('孵化')) return; const s=G.s; if((s.items.egg||0)<=0){ log('ペットの卵がない。'); return; } s.items.egg--; hatchEgg(); refreshPet(); refreshTop(); }
+function hatchFromUI(){ const s=G.s; if((s.items.egg||0)<=0){ log('ペットの卵がない。'); return; } s.items.egg--; hatchEgg(); refreshPet(); refreshTop(); }
 
 // ---------- market / dungeon / rebirth / dex / ach / codex ----------
-function dailyKey(){ const d=new Date(); return d.toISOString().slice(0,10); }
+function dailyKey(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function getDailyOffers(){
   const today=dailyKey(); const s=G.s;
   if(!G.dailyCache || G.dailyCache.date!==today){
-    // deterministic by date
-    const seed = [...today].reduce((a,c)=>a+c.charCodeAt(0),0)*7919+13;
+    // deterministic by local date (Python: date.today().toordinal()*7919+13)
+    const d=new Date();
+    const ordinal = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())/86400000) + 719163;
+    const seed = ordinal*7919+13;
     let x=seed;
     const rand=()=>{ x=(Math.imul(x,1103515245)+12345)>>>0; return x/4294967296; };
     const pick=(arr)=>arr[Math.floor(rand()*arr.length)];
@@ -775,77 +1031,112 @@ function refreshDungeon(){
 function dgStatus(d){ const s=G.s; if(G.dg && G.dg.id===d.id) return '挑戦中'; if(s.stats.best_stage < d.unlock) return '未解放'; if(d.daily && s.dg.daily[d.id]===dailyKey()) return '本日挑戦済み'; return '挑戦可' + (d.daily?'（無料）':''); }
 function refreshDungeonDetail(){
   const d=DUNGEONS[G.dgIdx]; if(!d) return; const s=G.s;
-  const kinds={mats:'報酬: 敵を倒すたびに素材がどっさり。ボスと踏破では大量（鉄・石・魂など）。装備はドロップしない。', limited:'報酬: 各階のボスが「限定装備」を確定で落とす（このダンジョンでしか手に入らない限定品）。', exp:'報酬: 獲得経験値が10倍。ボスと踏破に、特別な報酬はない。', gold:'報酬: 獲得ゴールドが8倍。ボスと踏破に、特別な報酬はない。', souls:'報酬: 敵を倒すたびに魂がたくさん。ボスと踏破では大量に手に入る。', arena:`報酬: 敵がすべてボス。1体倒すごとに装備（${RARITY[d.boss[1]][0]}多め〜${RARITY[d.boss[2]][0]}）と深淵の欠片。`, endless:`報酬: ボスごとにエピック以上の装備と深淵の欠片。`};
+  const kinds={mats:'報酬: 敵を倒すたびに素材がどっさり。ボスと踏破では大量（鉄・石・魂など）。装備はドロップしない。', limited:'報酬: 各階のボスが「限定装備」を確定で落とす（このダンジョンでしか手に入らない限定品）。', exp:'報酬: 獲得経験値が20倍。ボスと踏破に、特別な報酬はない。', gold:'報酬: 獲得ゴールドが8倍。ボスと踏破に、特別な報酬はない。', souls:'報酬: 敵を倒すたびに魂がたくさん。ボスと踏破では大量に手に入る。', arena:`報酬: 敵がすべてボス。1体倒すごとに装備（レジェンド${d.boss[1]}・ミシック${d.boss[2]}）と深淵の欠片${d.frag[0]}〜${d.frag[1]}個。`, endless:`報酬: ボスごとにエピック以上の装備（確率 エピック${d.boss[0]}・レジェンド${d.boss[1]}・ミシック${d.boss[2]}）と、深淵の欠片${d.frag[0]}〜${d.frag[1]}個。`};
   const base = d.base ? `ステージ${d.base}相当` : `あなたの最高ステージ-${d.poff||2}（現在ステージ${Math.max(3, s.max_stage-(d.poff||2))}相当）`;
   let html = `<b>${esc(d.name)}</b><br><br>${esc(d.desc)}<br><br>入場料: ${d.fee.toLocaleString()} G${d.daily?'（毎日1回・無料）':''}<br>解放条件: ステージ${d.unlock}到達（あなたの最高 ${s.stats.best_stage}）<br>階層: ${d.floors?`${d.floors}階建て`:'無限（階が進むほど強くなる）'} / 1階の敵: ${base}<br>${esc(kinds[d.kind]||'')}<br><br>最高到達: B${s.dg.best[d.id]||0}F　状態: ${dgStatus(d)}`;
   if(G.dg) html += `<br><br>▶ 挑戦中: ${esc(DG_BY_ID[G.dg.id].name)} B${G.dg.floor}F`;
   $('dgDetail').innerHTML = html;
 }
 
+function rbPay(n){
+  if((G.s.mats['転生の雫']||0)<n){ log('転生の雫が足りない。'); return false; }
+  G.s.mats['転生の雫']-=n; return true;
+}
 function refreshRebirth(){
   const s=G.s;
   const drops=Math.floor(s.mats['転生の雫']||0);
-  const gain= 3 + Math.floor(s.max_stage/4) + Math.floor(s.lv/10) + (s.gen||0);
-  $('rbInfo').innerHTML = `世代: 第${(s.gen||0)+1}世代 / 最高ステージ ${s.max_stage} / Lv ${s.lv}<br>転生の雫: ${drops}個（転生すると ${gain}個 獲得）<br>アーティファクト: ${s.artifacts}個（永続で攻撃/HP+1%）<br>転生の書: ${s.rebooks||0}冊`;
+  $('rbInfo').innerHTML = `現在 第${(s.gen||0)+1}世代 / 最高到達ステージ ${s.max_stage} / Lv${s.lv}<br><br>`+
+    `ステージ10以上で世代交代（転生）ができます。レベル・ステージ・ステータス振りが初期化される代わりに、<br>`+
+    `・攻撃力/HPが永続で+25%（世代ごと）<br>・素材がもらえる<br>・「転生の雫」がもらえる（転生ショップで装備の覚醒や恒久強化に使える）<br>`+
+    `ゴールド・装備・施設・仲間・ペットは引き継ぎます。<br><br>`+
+    `所持: 転生の雫 ${drops}個 / 転生の書 ${s.rebooks||0}冊 / 深淵の欠片 ${Math.floor(s.mats['深淵の欠片']||0)}個<br>`+
+    `今すぐ世代交代すると 転生の雫 +${dropsGain()} 個`;
   const bl=$('rbBoonList'); bl.innerHTML='';
-  for(const [key,name,desc,max] of RB_BOONS){
-    const lv=s.rb[key]||0; const cost=RB_RARITY_COST[Math.min(lv, RB_RARITY_COST.length-1)] || (10+lv*5);
+  for(const [key,name] of RB_BOONS){
+    const lv=s.rb[key]||0; const cost=2+Math.floor(lv*1.5);
     const row=document.createElement('div'); row.className='row'; row.style.margin='4px 0';
-    row.innerHTML=`<div style="width:260px">${name} Lv${lv}/${max} <span class="small muted">(${desc})</span></div><div class="small muted" style="width:90px">雫 ${cost}</div>`;
-    const b=document.createElement('button'); b.textContent='強化'; b.disabled = lv>=max;
-    b.onclick=()=>{ if((s.mats['転生の雫']||0) < cost){ log('転生の雫が足りない。'); return; } s.mats['転生の雫']-=cost; s.rb[key]++; log(`${name}を強化した！`); refreshRebirth(); refreshTop(); };
+    row.innerHTML=`<div style="width:260px">${name} Lv${lv}/30（+${3*lv}%） ${lv>=30?'最大':`→ +${3*lv+3}%  転生の雫 ${cost}`}</div>`;
+    const b=document.createElement('button'); b.textContent='強化'; b.disabled=lv>=30;
+    b.onclick=()=>{ if(lv>=30 || !rbPay(cost)) return; s.rb[key]=lv+1; log(`${name}を強化した！（Lv${s.rb[key]}）`); refreshRebirth(); refreshTop(); };
     row.appendChild(b); bl.appendChild(row);
   }
-  // rebirth item list (mythic +100)
-  const list=$('rbList'); list.innerHTML='';
-  const candidates = s.inv.map((it,i)=>({it,i})).filter(o=>o.it.r>=4);
+  // item picker (equipped + inv)
+  const eq=SLOTS.map(sl=>s.equip[sl]).filter(Boolean);
+  const inv=s.inv.slice().sort((a,b)=> (b.r-a.r) || SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot) || ((b.lvl||0)-(a.lvl||0)));
+  const candidates=eq.concat(inv);
   G.rbEntries=candidates;
-  candidates.forEach((o,idx)=>{
-    const li=document.createElement('li'); li.style.color=rarityColor(o.it.r);
+  if(G.rbIdx<0 || G.rbIdx>=candidates.length) G.rbIdx=candidates.length?0:-1;
+  const list=$('rbList'); list.innerHTML='';
+  candidates.forEach((it,idx)=>{
+    const li=document.createElement('li'); li.style.color=rarityColor(it.r);
     li.className = G.rbIdx===idx?'sel':'';
-    li.textContent = itemName(o.it) + (canRebirth(o.it)?' [転生可]':'');
+    li.textContent = (idx<eq.length?'【装備中】':'') + itemName(it);
     li.onclick=()=>{ G.rbIdx=idx; refreshRebirth(); };
     list.appendChild(li);
   });
-  const cur = candidates[G.rbIdx]?.it;
-  $('rbDetail').textContent = cur ? itemDetail(cur) : 'ミシック(+100)の装備を選ぶと転生できます。';
+  const cur = candidates[G.rbIdx];
+  let detail = cur ? itemDetail(cur) : '左の一覧から、装備を選んでください。';
+  if(cur){
+    const r=cur.r, hasU=!!(cur.uid||cur.pid), ulv=cur.ulv||0, cb=cur.capb||0, n=cur.rbn||0;
+    detail += `\n\n覚醒: ${r>=4?'最高レア度です':`${RARITY[r][0]} → ${RARITY[r+1][0]}  転生の雫 ${RB_RARITY_COST[r]}`}`+
+      `\n固有強化: ${!hasU?'固有効果のない装備です':ulv>=10?'最大です':`+${ulv} → +${ulv+1}  転生の雫 ${6+4*ulv}`}`+
+      `\n強化上限拡張: ${cb>=4?'最大です':`上限 +${lvlCap(cur)} → +${lvlCap(cur)+5}  転生の雫 ${5+3*cb}`}`+
+      `\n装備転生: ${canRebirth(cur)?'転生できます（転生の書でも可）':`条件を満たしていません（${RARITY[r][0]} +${cur.lvl||0}）`}`+
+      `\n転生後基礎値: x${(1+EB_BONUS*n).toFixed(1)} → x${(1+EB_BONUS*(n+1)).toFixed(1)}`;
+  }
+  $('rbDetail').textContent = detail;
   const act=$('rbActions'); act.innerHTML='';
-  const b1=document.createElement('button'); b1.textContent='装備を転生させる（ミシック+100のみ）'; b1.onclick=()=>{ if(!cur){ log('装備を選んでください。'); return; } if(!canRebirth(cur)){ log('ミシックで強化+100の装備だけが転生できます。'); return; } rebirthItem(cur); log(`装備が転生した！ ${itemName(cur)}`); refreshRebirth(); refreshEquip(); refreshTop(); }; act.appendChild(b1);
-  const b2=document.createElement('button'); b2.textContent='転生の書を使う（Lv/世代を維持して転生扱い）'; b2.onclick=()=>{ if((s.rebooks||0)<=0){ log('転生の書がない。'); return; } s.rebooks--; doRebirth(true); }; act.appendChild(b2);
-  const b3=document.createElement('button'); b3.textContent=`深淵の欠片 ${EB_BOOK_COST}個 → 転生の書 1冊`; b3.onclick=()=>{ if((s.mats['深淵の欠片']||0)<EB_BOOK_COST){ log('深淵の欠片が足りない。'); return; } s.mats['深淵の欠片']-=EB_BOOK_COST; s.rebooks=(s.rebooks||0)+1; log('転生の書を1冊手に入れた。'); refreshRebirth(); refreshTop(); }; act.appendChild(b3);
+  const mk=(label,fn,disabled=false)=>{ const b=document.createElement('button'); b.textContent=label; b.disabled=disabled; b.onclick=fn; act.appendChild(b); };
+  mk(`レア度を上げる（転生の雫 ${cur && cur.r<4 ? RB_RARITY_COST[cur.r] : '-'}）`, ()=>{
+    const it=G.rbEntries?.[G.rbIdx]; if(!it || it.r>=4) return;
+    if(!rbPay(RB_RARITY_COST[it.r])) return; rarityUp(it);
+    log(`覚醒！ ${itemName(it)} のレア度が上がった。`); checkAch(); refreshRebirth(); refreshEquipIfOpen(); refreshTop();
+  }, !cur || cur.r>=4);
+  mk(`固有効果を強化（転生の雫 ${cur && (cur.uid||cur.pid) && (cur.ulv||0)<10 ? 6+4*(cur.ulv||0) : '-'}）`, ()=>{
+    const it=G.rbEntries?.[G.rbIdx]; if(!it || !(it.uid||it.pid) || (it.ulv||0)>=10) return;
+    const cost=6+4*(it.ulv||0); if(!rbPay(cost)) return;
+    it.ulv=(it.ulv||0)+1; log(`固有効果が強化された。（+${it.ulv}）`); refreshRebirth(); refreshEquipIfOpen(); refreshTop();
+  }, !cur || !(cur.uid||cur.pid) || (cur.ulv||0)>=10);
+  mk(`強化上限を+5（転生の雫 ${cur && (cur.capb||0)<4 ? 5+3*(cur.capb||0) : '-'}）`, ()=>{
+    const it=G.rbEntries?.[G.rbIdx]; if(!it || (it.capb||0)>=4) return;
+    const cost=5+3*(it.capb||0); if(!rbPay(cost)) return;
+    it.capb=(it.capb||0)+1; log(`強化の上限が +${lvlCap(it)} になった。`); refreshRebirth(); refreshEquipIfOpen(); refreshTop();
+  }, !cur || (cur.capb||0)>=4);
+  mk('装備を転生させる（ミシック+100のみ）', ()=>{
+    const it=G.rbEntries?.[G.rbIdx]; if(!it) return;
+    if(!canRebirth(it)){ log('ミシックで強化+100の装備だけが、転生できます。'); return; }
+    rebirthItem(it); log(`装備が転生した！ ${itemName(it)}（基礎値x${(1+EB_BONUS*(it.rbn||0)).toFixed(1)}）`);
+    refreshRebirth(); refreshEquipIfOpen(); refreshTop();
+  }, !cur || !canRebirth(cur));
+  mk('転生の書で装備を転生させる', ()=>{
+    const it=G.rbEntries?.[G.rbIdx]; if(!it) return;
+    if((s.rebooks||0)<=0){ log('転生の書がない。'); return; }
+    s.rebooks--; rebirthItem(it); log(`転生の書で転生した！ ${itemName(it)}（基礎値x${(1+EB_BONUS*(it.rbn||0)).toFixed(1)}）`);
+    refreshRebirth(); refreshEquipIfOpen(); refreshTop();
+  }, !cur || (s.rebooks||0)<=0);
+  mk(`深淵の欠片 ${EB_BOOK_COST}個 → 転生の書 1冊`, ()=>{
+    if((s.mats['深淵の欠片']||0)<EB_BOOK_COST){ log(`深淵の欠片が足りない（${EB_BOOK_COST}個必要）。`); return; }
+    s.mats['深淵の欠片']-=EB_BOOK_COST; s.rebooks=(s.rebooks||0)+1;
+    log(`転生の書を1冊手に入れた！（所持 ${s.rebooks}冊）`); refreshRebirth(); refreshTop();
+  });
 }
 
-function doRebirth(useBook=false){
+function doRebirth(){
   const s=G.s;
-  const gain= 3 + Math.floor(s.max_stage/4) + Math.floor(s.lv/10) + (s.gen||0);
-  const keepRebooks=s.rebooks||0;
-  const keepCodex=s.codex||[];
-  const keepAch=s.ach||[];
-  const keepDex=s.dex||{};
-  const keepStats= {...s.stats};
-  const keepBest={...s.dg.best};
-  const keepDaily={...s.dg.daily};
-  const keepRb={...s.rb};
-  const keepMats = {...s.mats};
-  // preserve some things
-  const oldGen=s.gen||0;
-  const ns=newState();
-  ns.gen = oldGen + 1;
-  ns.mats = keepMats;
-  ns.mats['転生の雫'] = (ns.mats['転生の雫']||0) + gain;
-  ns.codex = keepCodex; ns.ach=keepAch; ns.dex=keepDex;
-  ns.stats = keepStats; ns.stats.kills=keepStats.kills; // keep cumulative
-  ns.dg.best=keepBest; ns.dg.daily=keepDaily;
-  ns.rb=keepRb;
-  ns.rebooks=keepRebooks;
-  ns.artifacts = s.artifacts||0;
-  if(useBook){
-    // keep level/stage/pts allocation? simpler: keep level and stats
-    ns.lv=s.lv; ns.exp=s.exp; ns.pts=s.pts; ns.str=s.str; ns.vit=s.vit; ns.agi=s.agi; ns.luk=s.luk; ns.tec=s.tec;
-    ns.stage=s.stage; ns.max_stage=s.max_stage; ns.gen=oldGen; // book = no gen increase
-  }
-  G.s=ns; G.mon=null; G.kills=0; G.hp=calc().maxhp; G.tp=0; G.mode='base'; G.dg=null;
-  spawn(); log(`転生した！ 転生の雫を ${gain}個 手に入れた。`); closePanel(); refreshAll(); save();
+  if(s.max_stage<10){ alert('ステージ10まで進むと世代交代できます。'); return; }
+  const gain=dropsGain();
+  s.mats['転生の雫']=(s.mats['転生の雫']||0)+gain;
+  s.gen=(s.gen||0)+1;
+  s.lv=1; s.exp=0; s.pts=0; s.str=s.vit=s.agi=s.luk=s.tec=0;
+  s.stage=1; s.max_stage=1;
+  for(const m of MATS.slice(0,5)) s.mats[m]=(s.mats[m]||0)+50*s.gen;
+  s.mats['魂']=(s.mats['魂']||0)+5*s.gen;
+  G.kills=0; G.acc_h=0; G.acc_m=0; G.tp=0; G.hp=calc().maxhp;
+  $('stageInput').value='1';
+  if(G.mode==='field') spawn();
+  checkAch();
+  log(`第${s.gen+1}世代が始まった！ 転生の雫を${gain}個手に入れた。（転生ショップで使えます）`);
+  refreshAll(); save();
 }
 
 function refreshDex(){
@@ -854,24 +1145,18 @@ function refreshDex(){
   for(let i=0;i<MONSTER_COUNT;i++){ const n=s.dex[String(i)]||0; groups.push([`通常: ${DEX_NAMES[i]||('モンスター'+(i+1))}`, n, 100]); }
   groups.push(['ボス: 魔王の手先', s.dex['boss']||0, 10]);
   groups.push(['ボス: 古代竜', s.dex['boss2']||0, 10]);
-  $('dexInfo').textContent = `討伐図鑑（倒した数に応じて小さな永続ボーナス）`;
+  $('dexInfo').textContent = `討伐図鑑（倒した数に応じて攻撃力・HPに永続ボーナス）　図鑑ボーナス合計: +${Math.round(dexBonus()*100)}%`;
   for(const [name,n,unit] of groups){ const row=document.createElement('div'); row.className='row'; row.style.margin='4px 0'; row.innerHTML=`<div style="width:260px">${esc(name)}</div><div style="width:120px">${n}体</div><div class="small muted">+${Math.min(10, Math.floor(n/unit))}% (/${unit})</div>`; box.appendChild(row); }
 }
 function refreshAch(){
-  const s=G.s;
-  $('achStats').innerHTML = `プレイ時間 ${Math.floor((s.stats.play||0)/60)}分 / 総討伐 ${s.stats.kills||0} / ボス撃破 ${s.stats.bosses||0} / 最大火力 ${jp(s.stats.max_hit||0)} / 総獲得G ${jp(s.stats.gold_total||0)}<br>レジェンド入手 ${s.stats.legend||0} / ミシック ${s.stats.mythic||0} / ユニーク ${s.stats.unique||0} / 強化回数 ${s.stats.enhanced||0} / 錬成 ${s.stats.fused||0}`;
+  const s=G.s, st=s.stats||{}, sec=Math.floor(st.play||0);
+  $('achStats').innerHTML = `プレイ時間 ${Math.floor(sec/3600)}時間${Math.floor(sec%3600/60)}分${sec%60}秒 / 撃破数 ${jp(st.kills||0)}体（ボス ${jp(st.bosses||0)}体）<br>`+
+    `獲得ゴールド累計 ${jp(st.gold_total||0)}G / 最大ダメージ ${jp(st.max_hit||0)}<br>`+
+    `強化成功 ${jp(st.enhanced||0)}回 / 錬成 ${jp(st.fused||0)}回 / レジェンド入手 ${jp(st.legend||0)}個<br>`+
+    `実績 ${(s.ach||[]).length}/${ACH.length}（1つにつき攻撃力・HP+1%）`;
+  checkAch();
   const box=$('achList'); box.innerHTML='';
-  // simple achievements
-  const achs=[
-    ['初討伐','敵を1体倒す', ()=> (s.stats.kills||0)>=1],
-    ['ボスハンター','ボスを10体倒す', ()=> (s.stats.bosses||0)>=10],
-    ['コレクター','レジェンドを1個入手', ()=> (s.stats.legend||0)>=1],
-    ['富豪','所持金100,000G', ()=> s.gold>=100000],
-    ['ステージ10','ステージ10到達', ()=> s.max_stage>=10],
-    ['ステージ50','ステージ50到達', ()=> s.max_stage>=50],
-    ['完済','借金を完済する', ()=> s.debt<=0],
-  ];
-  for(const [name,desc,fn] of achs){ const ok=fn(); const div=document.createElement('div'); div.textContent = `${ok?'✅':'⬜'} ${name} — ${desc}`; box.appendChild(div); if(ok && !s.ach.includes(name)) s.ach.push(name); }
+  for(const [name,desc] of ACH){ const ok=(s.ach||[]).includes(name); const div=document.createElement('div'); div.textContent = `[${ok?'達成':'    '}] ${name}：${desc}`; div.style.color = ok?'#1565c0':'#555'; box.appendChild(div); }
 }
 function refreshCodex(){
   const s=G.s;
@@ -880,6 +1165,7 @@ function refreshCodex(){
   const list=$('codexList'); list.innerHTML='';
   const all = NAMED.slice().sort((a,b)=> (a.r-b.r)||(a.min-b.min)||a.id.localeCompare(b.id));
   G.codexEntries=all;
+  if(G.codexIdx<0 || G.codexIdx>=all.length) G.codexIdx=all.length?0:-1;
   all.forEach((n,idx)=>{
     const owned=(s.codex||[]).includes(n.id);
     const li=document.createElement('li'); li.className = G.codexIdx===idx?'sel':'';
@@ -899,16 +1185,15 @@ function refreshCodex(){
 }
 
 // ---------- misc game actions ----------
-function farmTick(dt){
-  const s=G.s; const fl=s.fac.farm||0; if(fl<=0 || G.mode!=='base') return;
-  s.farm_acc = (s.farm_acc||0) + dt;
-  while(s.farm_acc >= 60){
-    s.farm_acc -= 60;
-    s.mats['木材']=(s.mats['木材']||0)+fl;
-    s.mats['石']=(s.mats['石']||0)+fl;
-    if(fl>=5){ s.mats['鉄']=(s.mats['鉄']||0)+Math.floor(fl/2); s.mats['石']=(s.mats['石']||0)+Math.floor(fl/2); }
-    if(fl>=10){ s.mats['魂']=(s.mats['魂']||0)+Math.max(1,Math.floor(fl/5)); }
-  }
+function farmTick(sec){
+  const s=G.s; const lv=s.fac.farm||0; if(lv<=0) return;
+  s.farm_acc=(s.farm_acc||0)+sec;
+  const cycles=Math.floor(s.farm_acc/60); if(cycles<=0) return;
+  s.farm_acc-=cycles*60;
+  const amt=lv*(2+Math.floor((s.max_stage||1)/5))*cycles;
+  for(const m of ['草','木材','布']) s.mats[m]=(s.mats[m]||0)+amt;
+  if(lv>=5){ s.mats['鉄']=(s.mats['鉄']||0)+Math.floor(amt/2); s.mats['石']=(s.mats['石']||0)+Math.floor(amt/2); }
+  if(lv>=10) s.mats['魂']=(s.mats['魂']||0)+cycles;
 }
 function toggleMode(){
   G.atk_t=0;
@@ -939,7 +1224,13 @@ function doTick(dt){
   s.stats.play = (s.stats.play||0)+dt;
   farmTick(dt);
   G.slow_t += dt;
-  if(G.slow_t >= 1){ G.slow_t=0; refreshTop(); if(G.panel==='market') refreshMarket(); }
+  if(G.slow_t >= 1){
+    G.slow_t=0;
+    checkAch(); refreshTop();
+    if(G.panel==='market') refreshMarket();
+    if(G.panel==='dungeon') refreshDungeon();
+    if(G.panel==='ach') refreshAch();
+  }
   const st=calc();
   G.hp = Math.min(G.hp, st.maxhp);
   G.tp = Math.min(TP_MAX, G.tp);
@@ -1004,6 +1295,8 @@ function anim(dt){
   }
   G.atk_t = Math.max(0, G.atk_t-dt);
   G.flash_t = Math.max(0, G.flash_t-dt);
+  G.text_cd = Math.max(0, G.text_cd-dt);
+  for(const k of Object.keys(G.mate_t)) G.mate_t[k]=Math.max(0, G.mate_t[k]-dt);
   // floats
   for(const f of G.floats){ f.life -= dt; f.y += f.vy*dt; }
   G.floats = G.floats.filter(f=>f.life>0);
@@ -1035,7 +1328,7 @@ function bindUI(){
   $('btnHatch').onclick=hatchFromUI;
   $('btnEnterDg').onclick=()=>enterDungeon(DUNGEONS[G.dgIdx]?.id || 'abyss');
   $('btnExitDg').onclick=()=>{ if(G.dg) endDungeon('ダンジョンから撤退した'); else log('ダンジョン中ではない。'); };
-  $('btnRebirth').onclick=()=>{ if(confirm('世代交代（転生）しますか？ レベルや所持品はリセットされ、転生の雫と永続ボーナスを得ます。')) doRebirth(false); };
+  $('btnRebirth').onclick=()=>{ if(confirm('レベルとステージが初期化されます（ゴールド・装備・素材は引き継ぎ）。\n世代交代しますか？')) doRebirth(); };
   document.querySelectorAll('[data-panel]').forEach(btn=> btn.addEventListener('click', ()=>{ const p=btn.dataset.panel; if(G.panel===p) closePanel(); else showPanel(p); }));
   window.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closePanel(); });
   // click on canvas to close? no
