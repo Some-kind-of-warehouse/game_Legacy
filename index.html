@@ -106,6 +106,14 @@
                 <label class="small"><input type="checkbox" id="chkAutoSell"> ノーマルのドロップを自動売却</label>
               </div>
               <div class="hint">強化・効果の変更は「鍛冶」。錬成は拠点で。</div>
+              <div class="box" style="margin-top:10px;background:#fffaf0">
+                <h3>合成（2つの装備を混ぜる）</h3>
+                <div class="small muted">持ち物から2つ選んで合成。レア度・強化値・基礎値・効果をいいとこ取り（ごちゃまぜ）にします。</div>
+                <div class="row" style="margin-top:6px"><button id="btnSynthPickA">素材Aにする</button><button id="btnSynthPickB">素材Bにする</button></div>
+                <div id="synthInfo" class="kv small" style="margin-top:6px">素材A: -<br>素材B: -</div>
+                <div class="row" style="margin-top:6px"><button id="btnSynthDo">合成する（素材2つ消費）</button><button id="btnSynthClear">選択クリア</button></div>
+                <div class="hint">同じ部位同士がおすすめ。違う部位でも合成できますが、結果はAの部位になります。</div>
+              </div>
             </div>
           </div>
         </div>

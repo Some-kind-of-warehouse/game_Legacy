@@ -4,6 +4,28 @@
 const A = window.LEGACY_ASSETS;
 const D = A.data;
 const S = A.sprites;
+// --- web balance/additions (runtime patch) ---
+// ショップの素材価格は元のまま（D.MAT_PRICEはassets由来）
+D.DAILY_SLOTS = [[10,0],[20,1],[35,2],[50,3],[72,4],[95,4]];
+D.DAILY_MATS = {
+  "0": {"草": 530000, "木材": 480000},
+  "1": {"木材": 670000, "石": 590000, "布": 510000},
+  "2": {"鉄": 760000, "石": 640000, "魂": 580000},
+  "3": {"魂": 720000, "鉄": 980000, "石": 850000},
+  "4": {"魂": 910000, "深淵の欠片": 650000, "鉄": 1250000, "石": 1080000}
+};
+D.DAILY_GOLD = {"0":800000,"1":4500000,"2":28000000,"3":320000000,"4":2200000000};
+D.DUNGEONS = D.DUNGEONS.concat([
+  {id:"prism", name:"虹晶の洞窟", kind:"mats", fee:8000000, unlock:20, base:null, poff:1, step:2, floors:5, theme:3, daily:false, boss:[0,0,0], frag:[0,0], desc:"虹色に輝く結晶が並ぶ洞窟。5階建て。敵を倒すたびに多くの素材が手に入り、ボスと踏破では大量にもらえる。素材集めの決定版。"},
+  {id:"garden", name:"精霊の花園", kind:"exp", fee:12000000, unlock:22, base:null, poff:2, step:2, floors:5, theme:0, daily:false, boss:[0,0,0], frag:[0,0], emul:12, desc:"精霊が住まう穏やかな花園。5階建てで獲得経験値が12倍。修練の間より少し軽く、序盤〜中盤の育成に向く。"},
+  {id:"shipgrave", name:"沈没船の墓場", kind:"gold", fee:35000000, unlock:32, base:null, poff:3, step:3, floors:5, theme:1, daily:false, boss:[0,0,0], frag:[0,0], gmul:6, desc:"沈んだ財宝船が集まる海底の墓場。5階建てで獲得ゴールドが6倍。宝物庫の前に寄れる金策ダンジョン。"},
+  {id:"library", name:"禁書図書館", kind:"souls", fee:60000000, unlock:36, base:null, poff:2, step:3, floors:5, theme:5, daily:false, boss:[0,0,0], frag:[0,0], desc:"禁じられた魔導書が並ぶ図書館。5階建て。魂がたくさん手に入り、鍛冶や錬成の素材集めに最適。"},
+  {id:"casino", name:"運命の賭場", kind:"arena", fee:150000000, unlock:55, base:75, step:4, floors:null, theme:2, daily:false, boss:[0,30,70], frag:[8,16], desc:"敵がすべてボスのボスラッシュ。1体倒すごとに次の階へ。ハイリスクだが装備と深淵の欠片が山ほど手に入る。"},
+  {id:"moon", name:"月影の神殿", kind:"limited", fee:700000000, unlock:65, base:88, step:4, floors:5, theme:5, daily:false, boss:[0,0,0], frag:[0,0], desc:"月光に照らされた神殿。5階建てでボスが限定装備を確定で落とす。天空の城に並ぶ限定狙いのダンジョン。"},
+  {id:"clock", name:"時空の狭間", kind:"endless", fee:800000000, unlock:80, base:110, step:6, floors:null, theme:5, daily:false, boss:[0,20,80], frag:[12,24], desc:"時が歪んだ狭間。階層が無限に続く超高難度ダンジョン。ミシック装備が非常に出やすく、深淵の欠片も多く手に入る。"},
+  {id:"hell", name:"奈落の底", kind:"endless", fee:5000000000, unlock:90, base:125, step:7, floors:null, theme:4, daily:false, boss:[0,10,90], frag:[20,40], desc:"底の見えない奈落。終焉の塔に迫る高難度の無限ダンジョン。ミシックがほぼ確定で、欠片も大量。"},
+  {id:"void", name:"虚無の果て", kind:"endless", fee:500000000000, unlock:135, base:180, step:9, floors:null, theme:5, daily:false, boss:[0,0,100], frag:[48,96], desc:"何もない虚無の空間。混沌の迷宮を超える過酷な試練。ボスは必ずミシックを落とし、深淵の欠片も桁違い。"}
+]);
 const $ = (id)=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=(a,b)=>Math.random()*(b-a)+a;
@@ -44,7 +66,7 @@ const MONSTER_COUNT=D.MONSTER_COUNT; const EFFECTS=D.EFFECTS;
 const EFF={}; for(const e of EFFECTS) EFF[e[0]]=e;
 const UNIQUE_BY_ID={}; for(const u of UNIQUES) UNIQUE_BY_ID[u.id]=u;
 const NAMED_BY_ID={}; for(const n of NAMED) NAMED_BY_ID[n.id]=n;
-const DG_BY_ID={}; for(const d of DUNGEONS) DG_BY_ID[d.id]=d;
+const DG_BY_ID={}; function rebuildDG(){ for(const k in DG_BY_ID) delete DG_BY_ID[k]; for(const d of DUNGEONS) DG_BY_ID[d.id]=d; } rebuildDG();
 const NAMED_CHANCE=[0.04,0.20,0.30,0.40,0.60];
 const FLATK=new Set(["atk","def","hp"]);
 const HERO_PAL_TUNIC='#d8562a', HERO_PAL_TUNIC2='#a2381a', HERO_PAL_BOOTS='#dcdce8', WEAPON_DEFAULT_BLADE='#d8dfe8';
@@ -164,7 +186,7 @@ function drawSprite(ctx, grid, x, y, opts={}){ const scale=opts.scale||2; const 
 
 // state
 function newState(){ return { gold:0,debt:DEBT0,cleared:false,mats:Object.fromEntries(ALL_MATS.map(m=>[m,0])), lv:1,exp:0,pts:0,str:0,vit:0,agi:0, stage:1,max_stage:1,gen:0,artifacts:0, equip:Object.fromEntries(SLOTS.map(s=>[s,null])), inv:[], autosell:true, items:Object.fromEntries(ITEMS.map(i=>[i[0],0])), buffs:{atk:0,gold:0,exp:0}, stats:{kills:0,bosses:0,gold_total:0,legend:0,enhanced:0,fused:0,max_hit:0,play:0,best_stage:1,best_lv:1,mythic:0,unique:0}, daily:{date:"",bought:[]}, dg:{best:{},daily:{}}, rb:{atk:0,hp:0,gold:0,exp:0,drop:0}, codex:[], rebooks:0, ach:[], dex:{}, skills:{strike:0,heal:0,focus:0}, luk:0,tec:0, fac:Object.fromEntries(FACILITIES.map(f=>[f[0],0])), mates:Object.fromEntries(MATES.map(m=>[m[0],0])), pets:{}, pet_on:[], farm_acc:0, rarity_ver:2, saved_at:null }; }
-const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
+const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
 
 function log(msg){ const el=$('log'); const t=new Date().toLocaleTimeString('ja-JP',{hour12:false}); el.textContent = `[${t}] ${msg}\n` + el.textContent.slice(0,4000); }
 function floatText(x,y,text,color='#ffe14a',size=12,life=0.9){ G.floats.push({x,y,text,color,size,life,max:life,vy:-28}); }
@@ -648,6 +670,7 @@ function refreshTop(){
 // ---------- equipment panel ----------
 function refreshEquip(){
   const s=G.s;
+  refreshSynthUI();
   // equip list
   const eq=$('eqList'); eq.innerHTML='';
   for(const slot of SLOTS){
@@ -750,6 +773,106 @@ function fuseSelected(){
   G.sel=null;
   log(`錬成成功！ ${itemName(nw)} を入手！`);
   refreshEquip(); refreshTop();
+}
+
+function synthLabel(it){ return it ? itemName(it) : '-'; }
+function refreshSynthUI(){
+  const el=$('synthInfo'); if(!el) return;
+  const s=G.s;
+  if(G.synthA && !s.inv.includes(G.synthA) && !Object.values(s.equip).includes(G.synthA)) G.synthA=null;
+  if(G.synthB && !s.inv.includes(G.synthB) && !Object.values(s.equip).includes(G.synthB)) G.synthB=null;
+  const a=G.synthA, b=G.synthB;
+  const cost = (a&&b) ? (500000 + ((a.r||0)+(b.r||0))*500000) : null;
+  el.innerHTML = `素材A: ${a?esc(synthLabel(a)):'-'}<br>素材B: ${b?esc(synthLabel(b)):'-'}${cost?`<br><span class="muted">合成費用: ${jp(cost)}G</span>`:''}`;
+}
+function synthPick(which){
+  if(needBase('合成')) return;
+  const s=G.s;
+  if(!G.sel || G.sel.src!=='inv' || !s.inv[G.sel.index]){ log('持ち物から装備を選んでください。'); return; }
+  const it=s.inv[G.sel.index];
+  if(which==='A'){ G.synthA=it; if(G.synthB===it) G.synthB=null; log(`合成素材Aに選んだ: ${itemName(it)}`); }
+  else { G.synthB=it; if(G.synthA===it) G.synthA=null; log(`合成素材Bに選んだ: ${itemName(it)}`); }
+  refreshSynthUI();
+}
+function synthClear(){ G.synthA=null; G.synthB=null; refreshSynthUI(); }
+function synthDo(){
+  if(needBase('合成')) return;
+  const s=G.s;
+  const a=G.synthA, b=G.synthB;
+  if(!a||!b){ log('素材Aと素材Bを選んでください。'); return; }
+  if(a===b){ log('同じ装備は合成できない。'); return; }
+  if(!s.inv.includes(a) || !s.inv.includes(b)){ log('素材が持ち物に見つからない。'); synthClear(); return; }
+  if(a.lock || b.lock){ log('ロック中の装備は合成に使えない。'); return; }
+  const cost = 500000 + (a.r+b.r)*500000;
+  if(s.gold < cost){ log(`合成には${jp(cost)}G必要です。`); return; }
+  if(!invRoom()){ /* will free 2 then add 1, so ok */ }
+  s.gold -= cost;
+  // remove both
+  const items = [a,b];
+  // ensure distinct indices removal
+  for(const x of items){ const i=s.inv.indexOf(x); if(i>=0) s.inv.splice(i,1); }
+  // build result: base on A's slot/type identity
+  const out = deepCopy(a);
+  // rarity: weighted toward higher, can go up by 1
+  out.r = clamp(Math.max(a.r,b.r) + (Math.random()<0.35?1:0), 0, 4);
+  // level: mix
+  out.lvl = clamp(Math.floor(((a.lvl||0)+(b.lvl||0))*0.6 + Math.max(a.lvl||0,b.lvl||0)*0.4), 0, LV_CAP[out.r] + 5*(Math.max(a.capb||0,b.capb||0)));
+  // base: blend
+  const baseA = a.base * (1+0.05*(a.rbn||0));
+  const baseB = b.base * (1+0.05*(b.rbn||0));
+  out.base = Math.round(Math.max(baseA,baseB) * (1.02 + Math.random()*0.10) + Math.min(baseA,baseB)*0.15);
+  // merge fx: take union, keep best values, slight chaos
+  const map={};
+  for(const it of [a,b]){
+    for(const [k,v] of (it.fx||[])){
+      const vv = Number(v)||0;
+      if(map[k]===undefined) map[k]=vv;
+      else map[k] = Math.max(map[k], vv) * (1 + Math.random()*0.08); // mix bonus
+    }
+  }
+  // random mutation: sometimes boost one stat beyond normal roll
+  const keys=Object.keys(map);
+  if(keys.length){
+    const k = keys[rndi(0,keys.length-1)];
+    if(Math.random()<0.6) map[k] = map[k] * (1.1 + Math.random()*0.5);
+  }
+  out.fx = Object.entries(map).map(([k,v])=>{
+    const e=EFF[k];
+    if(!e) return [k, Math.round(v*10)/10];
+    if(k==='spd') return [k, Math.round(v*100)/100];
+    if(PCT.has(k) || k==='atk_pct'||k==='hp_pct'||k==='gold_pct'||k==='exp_pct'||k==='crit'||k==='critdmg'||k==='dodge'||k==='drop'||k==='leech'||k==='tp') return [k, Math.round(v*10)/10];
+    return [k, Math.round(v)];
+  });
+  // cap total fx count (keep strongest by value-ish)
+  const maxFx = 2 + out.r + (Math.random()<0.5?1:0);
+  if(out.fx.length > maxFx){
+    out.fx.sort((x,y)=> (Math.abs(y[1]) - Math.abs(x[1])));
+    out.fx = out.fx.slice(0,maxFx);
+  }
+  // carry some meta
+  out.capb = Math.max(a.capb||0,b.capb||0);
+  out.rbn = Math.max(a.rbn||0,b.rbn||0);
+  out.ulv = Math.max(a.ulv||0,b.ulv||0);
+  if(!out.uid && b.uid && out.slot==='武器' && out.wt===b.wt) out.uid=b.uid;
+  if(!out.pid && b.pid) out.pid=b.pid;
+  if(!out.nid && b.nid && b.slot===out.slot) out.nid=b.nid;
+  out.lock=false; out.v2=true;
+  // keep weapon/armor type coherent
+  if(out.slot==='武器'){
+    if(!out.wt) out.wt = b.wt || 'sword';
+  } else {
+    if(out.kt===undefined && b.kt!==undefined && b.slot===out.slot) out.kt=b.kt;
+  }
+  if(!s.inv) s.inv=[];
+  s.inv.push(out);
+  noteItem(out);
+  if(out.r>=3) s.stats.legend=(s.stats.legend||0)+1;
+  if(out.r>=4) s.stats.mythic=(s.stats.mythic||0)+1;
+  if(out.uid||out.pid) s.stats.unique=(s.stats.unique||0)+1;
+  G.synthA=null; G.synthB=null; G.sel={src:'inv', index:s.inv.length-1};
+  checkAch();
+  log(`合成成功！ ${itemName(out)} が生まれた。（費用 ${jp(cost)}G）`);
+  refreshEquip(); refreshSynthUI(); refreshTop();
 }
 
 // ---------- shop ----------
@@ -979,6 +1102,7 @@ function getDailyOffers(){
         if(!offers.some(o=>itemTitle(o)===itemTitle(it))) break;
       }
       it.lvl = rndi2(Math.floor(lvlCap(it)*0.5), Math.floor(lvlCap(it)*0.9));
+      const _r=Math.random; Math.random=rand; try{ marketBoost(it); } finally { Math.random=_r; }
       offers.push(it);
     }
     G.dailyCache={date:today, offers};
@@ -986,8 +1110,28 @@ function getDailyOffers(){
   }
   return G.dailyCache.offers;
 }
-function dailyPrice(it){ return Math.floor(DAILY_GOLD[it.r] * (1 + (it.lvl||0)/20)); }
-function dailyMatPrice(it){ return DAILY_MATS[it.r>=4?4:3]; }
+function dailyPrice(it){ const base=DAILY_GOLD[String(it.r)] ?? DAILY_GOLD[it.r] ?? 500000; return Math.floor(base * (1 + (it.lvl||0)/20)); }
+function dailyMatPrice(it){ const m = DAILY_MATS[String(it.r)] ?? DAILY_MATS[it.r] ?? DAILY_MATS["0"]; return m; }
+function marketBoost(it){
+  // 闇市品は工房の通常ロールより上振れすることがある（上限超えの掘り出し物）
+  const r = it.r||0;
+  const fxn = Math.max(1, (it.fx||[]).length);
+  it.fx = (it.fx||[]).map(([k,v])=>{
+    const mult = 1.15 + Math.random()*(0.85 + r*0.25); // ~1.15x .. 2.25x+(rarity)
+    if(PCT.has(k) || k==='spd' || k==='boss' || k==='multi' || k==='skill' || k==='tp' || k==='crit' || k==='critdmg' || k==='dodge' || k==='drop' || k==='leech' || k==='atk_pct' || k==='hp_pct' || k==='gold_pct' || k==='exp_pct') return [k, Math.round(v*mult*10)/10];
+    return [k, Math.round(v*mult)];
+  });
+  // まれに追加効果が付く（工房で付け替え可能な枠として扱える）
+  if(Math.random() < 0.35 + r*0.08){
+    const used=new Set(it.fx.map(x=>x[0]));
+    const pool=Object.keys(EFF).filter(k=>!used.has(k));
+    if(pool.length){ const k=choice(pool); it.fx.push([k, fxValue(k, Math.min(4,r+1))]); }
+  }
+  // 基礎値も少し盛る
+  it.base = Math.round(it.base * (1.05 + Math.random()*(0.25 + r*0.1)));
+  it._market = true;
+  return it;
+}
 
 function refreshMarket(){
   const offers=getDailyOffers(); const s=G.s;
@@ -1324,6 +1468,10 @@ function bindUI(){
   $('btnSellAll').onclick=sellAll;
   $('btnAutoEquip').onclick=autoEquip;
   $('btnFuse').onclick=fuseSelected;
+  $('btnSynthPickA').onclick=()=>synthPick('A');
+  $('btnSynthPickB').onclick=()=>synthPick('B');
+  $('btnSynthDo').onclick=synthDo;
+  $('btnSynthClear').onclick=synthClear;
   $('chkAutoSell').onchange=(e)=>{ G.s.autosell = e.target.checked; };
   $('btnHatch').onclick=hatchFromUI;
   $('btnEnterDg').onclick=()=>enterDungeon(DUNGEONS[G.dgIdx]?.id || 'abyss');
