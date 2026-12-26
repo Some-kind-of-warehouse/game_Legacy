@@ -52,6 +52,13 @@
   .btns button{width:100%}
   .statgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}
   .kv{font-size:13px;line-height:1.7}
+  .kvPre{white-space:pre-wrap}
+  .helpSec{margin:0 0 12px 0;padding:10px 12px;background:#fff;border:1px solid #b8b8c8;border-radius:4px}
+  .helpSec h3{margin:0 0 6px 0;font-size:15px;color:#2b2b55}
+  .helpSec ul{margin:4px 0 0 0;padding-left:20px;font-size:13px;line-height:1.75}
+  .helpSec li{margin:2px 0}
+  .helpDanger{margin-top:14px;padding:10px 12px;background:#fff0f0;border:1px solid #d88;border-radius:4px}
+  .btnHelp{background:#6355b8;border-color:#a99cff;font-weight:700}
   .menuOverlayNote{position:absolute;left:8px;top:56px;color:#fff;font-size:12px;z-index:5;text-shadow:1px 1px 2px #000}
   .hint{font-size:12px;color:#555;margin-top:6px}
   .invTabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
@@ -68,6 +75,7 @@
     <div style="margin-left:auto" class="row">
       <button id="btnRepayAll">返済(全額)</button>
       <button id="btnRepayHalf">返済(所持金の半分)</button>
+      <button data-panel="help" class="btnHelp">ヘルプ</button>
     </div>
   </div>
   <div id="matsTop" class="mats"></div>
@@ -89,15 +97,15 @@
       <div class="panelBody">
         <div class="panel" id="panel-equip">
           <div class="cols">
-            <div class="box"><h3>装備中</h3><ul class="list" id="eqList" style="width:260px"></ul></div>
-            <div class="box" style="flex:1;min-width:280px">
+            <div class="box"><h3>装備中</h3><ul class="list" id="eqList" style="width:300px;max-height:480px"></ul></div>
+            <div class="box" style="flex:1;min-width:340px">
               <h3>持ち物（種類ごとのタブ）</h3>
               <div class="invTabs" id="invTabs"></div>
-              <ul class="list" id="invList" style="max-height:260px"></ul>
+              <ul class="list" id="invList" style="max-height:480px"></ul>
             </div>
-            <div class="box" style="width:320px">
+            <div class="box" style="width:420px">
               <h3>詳細</h3>
-              <div id="equipDetail" class="kv muted">装備を選択してください</div>
+              <div id="equipDetail" class="kv kvPre muted">装備を選択してください</div>
               <div class="btns" style="margin-top:8px">
                 <button id="btnEquip">装備する</button>
                 <button id="btnLock">ロック切替（売却防止）</button>
@@ -141,11 +149,11 @@
 
         <div class="panel" id="panel-smith">
           <div class="cols">
-            <div class="box"><h3>装備を選ぶ（装備中・持ち物）</h3><ul class="list" id="smithList" style="width:320px"></ul></div>
-            <div class="box" style="flex:1;min-width:320px">
+            <div class="box"><h3>装備を選ぶ（装備中・持ち物）</h3><ul class="list" id="smithList" style="width:380px;max-height:520px"></ul></div>
+            <div class="box" style="flex:1;min-width:380px">
               <h3>強化・効果</h3>
-              <div id="smithDetail" class="kv muted">左の一覧から装備を選んでください。</div>
-              <div style="margin-top:8px"><b class="small">効果（一覧から選んだものだけ数値振り直し／変更できます）</b><ul class="list" id="fxList" style="max-height:140px"></ul></div>
+              <div id="smithDetail" class="kv kvPre muted">左の一覧から装備を選んでください。</div>
+              <div style="margin-top:8px"><b class="small">効果（一覧から選んだものだけ数値振り直し／変更できます）</b><ul class="list" id="fxList" style="max-height:220px"></ul></div>
               <div id="smithActions" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div>
               <div class="hint">強化と効果の変更は拠点でのみ行えます。</div>
             </div>
@@ -157,11 +165,11 @@
         <div class="panel" id="panel-mate"><div class="box"><h3>仲間</h3><div id="mateList"></div></div></div>
         <div class="panel" id="panel-pet"><div class="box"><h3>ペット</h3><div id="petList"></div><div class="row" style="margin-top:8px"><button id="btnHatch">卵を孵す</button><span id="petEggInfo" class="small muted"></span></div></div></div>
         <div class="panel" id="panel-market"><div class="box"><h3>闇市（掘り出し物）</h3><div id="marketHead" class="small muted"></div><div id="marketList" style="margin-top:8px"></div></div></div>
-        <div class="panel" id="panel-dungeon"><div class="cols"><div class="box"><h3>ダンジョン一覧</h3><ul class="list" id="dgList" style="width:300px"></ul></div><div class="box" style="flex:1;min-width:280px"><h3>詳細</h3><div id="dgDetail" class="kv"></div><div class="row" style="margin-top:8px"><button id="btnEnterDg">入場する</button><button id="btnExitDg">ダンジョンから出る</button></div></div></div></div>
+        <div class="panel" id="panel-dungeon"><div class="cols"><div class="box"><h3>ダンジョン一覧（解放順）</h3><ul class="list" id="dgList" style="width:380px;max-height:540px"></ul></div><div class="box" style="flex:1;min-width:380px"><h3>詳細</h3><div id="dgDetail" class="kv" style="font-size:14px"></div><div class="row" style="margin-top:8px"><button id="btnEnterDg">入場する</button><button id="btnExitDg">ダンジョンから出る</button></div></div></div></div>
         <div class="panel" id="panel-rebirth"><div class="cols"><div class="box" style="min-width:300px"><h3>世代交代 / 転生ショップ</h3><div id="rbInfo" class="kv"></div><div class="row" style="margin-top:8px"><button id="btnRebirth">世代交代する</button></div><div id="rbBoonList" style="margin-top:10px"></div></div><div class="box" style="flex:1;min-width:280px"><h3>装備の転生・継承</h3><ul class="list" id="rbList" style="max-height:180px"></ul><div id="rbDetail" class="kv small muted" style="margin-top:6px"></div><div id="rbActions" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div></div></div></div>
         <div class="panel" id="panel-dex"><div class="box"><h3>図鑑</h3><div id="dexInfo" class="small muted"></div><div id="dexList" style="margin-top:8px"></div></div></div>
-        <div class="panel" id="panel-ach"><div class="box"><h3>実績・統計</h3><div id="achStats" class="kv"></div><div id="achList" style="margin-top:8px;max-height:300px;overflow:auto;background:#fff;border:1px solid #999;padding:6px;font-size:13px"></div></div></div>
-        <div class="panel" id="panel-codex"><div class="cols"><div class="box"><h3>装備図鑑</h3><div id="codexHead" class="small muted"></div><ul class="list" id="codexList" style="width:320px;margin-top:6px"></ul></div><div class="box" style="flex:1;min-width:260px"><h3>詳細</h3><div id="codexDetail" class="kv muted">選択してください</div></div></div></div>
+        <div class="panel" id="panel-ach"><div class="cols"><div class="box" style="width:360px"><h3>統計</h3><div id="achStats" class="kv"></div></div><div class="box" style="flex:1;min-width:420px"><h3>実績一覧</h3><div id="achList" style="margin-top:8px;max-height:560px;overflow:auto;background:#fff;border:1px solid #999;padding:8px;font-size:13px;line-height:1.6"></div></div></div></div>
+        <div class="panel" id="panel-codex"><div class="cols"><div class="box"><h3>装備図鑑</h3><div id="codexHead" class="small muted"></div><ul class="list" id="codexList" style="width:400px;max-height:540px;margin-top:6px"></ul></div><div class="box" style="flex:1;min-width:360px"><h3>詳細</h3><div id="codexDetail" class="kv kvPre muted">選択してください</div></div></div></div>
         <div class="panel" id="panel-status">
           <div class="cols">
             <div class="box" style="min-width:320px">
@@ -173,6 +181,57 @@
             <div class="box" style="flex:1;min-width:280px">
               <h3>戦闘ステータス</h3>
               <div id="statusCalc" class="kv"></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel" id="panel-help">
+          <div class="helpSec">
+            <h3>はじめに（目指すゴール）</h3>
+            <ul>
+              <li>目的は <b>借金 10億G を返済すること</b>。左上の「返済(全額)」「返済(所持金の半分)」で少しずつ減らせます。</li>
+              <li>モンスターを倒すとゴールド・経験値・素材・装備が手に入ります。上部のステージ番号を変えると、解放済みのステージへ移動できます。</li>
+              <li>「強撃 (TP100)」「ヒール (TP150)」は手動でも使えます。最初は「スキル自動」「回復薬自動」を ON にしておくと楽です。</li>
+              <li>ボスを倒すと次のステージが解放されます。「ボスで次ステージへ」を ON にすると自動で進みます。</li>
+            </ul>
+          </div>
+          <div class="helpSec">
+            <h3>拠点と戦闘の切り替え</h3>
+            <ul>
+              <li>「拠点へ戻る」で街に戻り、HPが全回復します。装備の変更・鍛冶・施設・ショップ・スキル・仲間・ペットは<b>拠点でのみ</b>使えます。</li>
+              <li>街に並ぶ建物をクリックしても、対応するメニューを開けます。</li>
+              <li>戦闘に戻るときは、上のステージ番号を選んで「移動」、または「拠点へ戻る」ボタンを押します。</li>
+            </ul>
+          </div>
+          <div class="helpSec">
+            <h3>施設の使い方</h3>
+            <ul>
+              <li><b>宿屋 / 倉庫 / 訓練場 / 商会 / 素材庫</b>：施設タブで強化。回復、持ち物枠、スキル上限、売値・ゴールド、放置での素材産出が良くなります。</li>
+              <li><b>酒場 / ペット小屋</b>：仲間を雇ったり、ペットの卵を孵して同行させたりできます。同行枠はペット小屋を強化すると増えます。</li>
+              <li><b>工房（鍛冶）</b>：装備の強化、一覧で選んだ<b>1つだけ</b>の効果の数値振り直し、別の効果への変更ができます。</li>
+              <li><b>ショップ</b>：回復薬などの消耗品と素材の売買。素材は個数を入力して好きな数だけ買えます（売値は買値の半額）。</li>
+              <li><b>闇市</b>：毎日更新される掘り出し物。ゴールドか素材で購入でき、工房の通常ロールを超える効果が付くこともあります。</li>
+              <li><b>ダンジョン</b>：解放順に並んでいます。素材・経験値・ゴールド・魂稼ぎ、限定装備、無限階の高難度など、目的別に選べます。</li>
+              <li><b>転生の祭壇</b>：最高ステージ10以降で世代交代できます。レベルとステージは戻りますが、攻撃力/HPが永続+25%され、転生ショップで恒久強化ができます。</li>
+            </ul>
+          </div>
+          <div class="helpSec">
+            <h3>装備のコツ</h3>
+            <ul>
+              <li>「おまかせ装備」で、現在いちばん強い装備を自動で着せられます。</li>
+              <li><b>錬成</b>：同じ部位・同じレア度の装備3つで、1つ上のレア度の装備を作ります。</li>
+              <li><b>合成</b>：持ち物の装備2つを混ぜて、レア度・強化値・基礎値・効果をごちゃまぜにした1つを作ります。</li>
+              <li>「ロック切替」で売却・合成・錬成から守れます。ノーマル自動売却も便利です。</li>
+            </ul>
+          </div>
+          <div class="helpSec">
+            <h3>セーブデータ</h3>
+            <ul>
+              <li>進行状況はブラウザの localStorage に自動セーブされます（約30秒ごと・終了時）。</li>
+              <li>下のボタンでセーブデータを消去し、最初からやり直せます。</li>
+            </ul>
+            <div class="helpDanger">
+              <button id="btnDeleteSave" style="background:#a03030;border-color:#e08080">セーブデータを消去（最初からやり直す）</button>
+              <div class="hint" style="color:#a03030">消去すると現在のゴールド・装備・施設・実績などが全て失われます。</div>
             </div>
           </div>
         </div>
@@ -207,7 +266,6 @@
     <button data-panel="ach">実績</button>
   </div>
   <div class="log" id="log"></div>
-  <div class="small muted" style="padding:6px 2px">Web版: ブラウザの localStorage に自動セーブされます。元のPython版（tkinter）を元に移植したものです。</div>
 </div>
 <script src="assets.js"></script>
 <script src="game.js"></script>

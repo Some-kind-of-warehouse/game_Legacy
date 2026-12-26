@@ -26,6 +26,7 @@ D.DUNGEONS = D.DUNGEONS.concat([
   {id:"hell", name:"奈落の底", kind:"endless", fee:5000000000, unlock:90, base:125, step:7, floors:null, theme:4, daily:false, boss:[0,10,90], frag:[20,40], desc:"底の見えない奈落。終焉の塔に迫る高難度の無限ダンジョン。ミシックがほぼ確定で、欠片も大量。"},
   {id:"void", name:"虚無の果て", kind:"endless", fee:500000000000, unlock:135, base:180, step:9, floors:null, theme:5, daily:false, boss:[0,0,100], frag:[48,96], desc:"何もない虚無の空間。混沌の迷宮を超える過酷な試練。ボスは必ずミシックを落とし、深淵の欠片も桁違い。"}
 ]);
+D.DUNGEONS.sort((a,b)=> (a.unlock-b.unlock) || (a.fee-b.fee)); // 解放順に並べる
 const $ = (id)=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=(a,b)=>Math.random()*(b-a)+a;
@@ -186,7 +187,7 @@ function drawSprite(ctx, grid, x, y, opts={}){ const scale=opts.scale||2; const 
 
 // state
 function newState(){ return { gold:0,debt:DEBT0,cleared:false,mats:Object.fromEntries(ALL_MATS.map(m=>[m,0])), lv:1,exp:0,pts:0,str:0,vit:0,agi:0, stage:1,max_stage:1,gen:0,artifacts:0, equip:Object.fromEntries(SLOTS.map(s=>[s,null])), inv:[], autosell:true, items:Object.fromEntries(ITEMS.map(i=>[i[0],0])), buffs:{atk:0,gold:0,exp:0}, stats:{kills:0,bosses:0,gold_total:0,legend:0,enhanced:0,fused:0,max_hit:0,play:0,best_stage:1,best_lv:1,mythic:0,unique:0}, daily:{date:"",bought:[]}, dg:{best:{},daily:{}}, rb:{atk:0,hp:0,gold:0,exp:0,drop:0}, codex:[], rebooks:0, ach:[], dex:{}, skills:{strike:0,heal:0,focus:0}, luk:0,tec:0, fac:Object.fromEntries(FACILITIES.map(f=>[f[0],0])), mates:Object.fromEntries(MATES.map(m=>[m[0],0])), pets:{}, pet_on:[], farm_acc:0, rarity_ver:2, saved_at:null }; }
-const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, matBuyQty:{}, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
+const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, matBuyQty:{}, saveDisabled:false, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
 
 function log(msg){ const el=$('log'); const t=new Date().toLocaleTimeString('ja-JP',{hour12:false}); el.textContent = `[${t}] ${msg}\n` + el.textContent.slice(0,4000); }
 function floatText(x,y,text,color='#ffe14a',size=12,life=0.9){ G.floats.push({x,y,text,color,size,life,max:life,vy:-28}); }
@@ -489,8 +490,9 @@ function drawScene(dt){
       else if(key==='dungeon') spr=S.gate;
       else if(key==='altar') spr=S.altar;
       else{
+        // 工房・ショップなどレベルのない固定建物は完成済み(tier 2)として描画する
         const lv=G.s.fac[key]||0;
-        const tier=lv===0?0:lv<4?1:lv<8?2:3;
+        const tier=FIXED_BLD.has(key) ? 2 : (lv===0?0:lv<4?1:lv<8?2:3);
         spr=S.buildings[key][String(tier)]||S.buildings[key]['0'];
       }
       const x=40+i*72, y=BASE_Y+(i%3)*7;
@@ -589,10 +591,26 @@ function refreshEquipIfOpen(){ if(G.panel==='equip') refreshEquip(); }
 
 // ---------- save/load ----------
 function save(){
+  if(G.saveDisabled) return;
   try{
     G.s.saved_at = Date.now()/1000;
     localStorage.setItem(SAVE_KEY, JSON.stringify(G.s));
   }catch(e){ console.warn('save failed', e); }
+}
+function deleteSave(){
+  if(!confirm('セーブデータを消去して、最初からやり直しますか？\nこの操作は取り消せません。')) return;
+  G.saveDisabled = true;
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  G.s = newState();
+  G.mode='field'; G.dg=null; G.mon=null; G.kills=0; G.hp=calc().maxhp; G.tp=0;
+  G.sel=null; G.synthA=null; G.synthB=null; G.matBuyQty={};
+  G.smithIdx=-1; G.smithFxIdx=0; G.rbIdx=-1; G.codexIdx=-1; G.dgIdx=0;
+  G.dailyCache=null; G.floats=[]; G.projs=[]; G.bolts=[]; G.mate_acc={}; G.mate_t={};
+  $('stageInput').value='1';
+  closePanel();
+  spawn();
+  refreshAll();
+  log('セーブデータを消去しました。最初からスタートです。');
 }
 function load(){
   try{
@@ -642,7 +660,7 @@ function showPanel(name){
   $('panelHost').classList.add('show');
   $('panelBackdrop').classList.add('show');
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active', p.id==='panel-'+name));
-  const titles={equip:'装備', shop:'ショップ・アイテム', smith:'鍛冶', skill:'スキル', fac:'拠点施設', mate:'仲間', pet:'ペット', market:'闇市', dungeon:'ダンジョン', rebirth:'転生', dex:'図鑑', ach:'実績・統計', codex:'装備図鑑', status:'ステータス'};
+  const titles={equip:'装備', shop:'ショップ・アイテム', smith:'鍛冶', skill:'スキル', fac:'拠点施設', mate:'仲間', pet:'ペット', market:'闇市', dungeon:'ダンジョン', rebirth:'転生', dex:'図鑑', ach:'実績・統計', codex:'装備図鑑', status:'ステータス', help:'ヘルプ・遊び方'};
   $('panelTitle').textContent = titles[name]||'メニュー';
   refreshPanel(name);
 }
@@ -1186,7 +1204,7 @@ function refreshDungeon(){
 function dgStatus(d){ const s=G.s; if(G.dg && G.dg.id===d.id) return '挑戦中'; if(s.stats.best_stage < d.unlock) return '未解放'; if(d.daily && s.dg.daily[d.id]===dailyKey()) return '本日挑戦済み'; return '挑戦可' + (d.daily?'（無料）':''); }
 function refreshDungeonDetail(){
   const d=DUNGEONS[G.dgIdx]; if(!d) return; const s=G.s;
-  const kinds={mats:'報酬: 敵を倒すたびに素材がどっさり。ボスと踏破では大量（鉄・石・魂など）。装備はドロップしない。', limited:'報酬: 各階のボスが「限定装備」を確定で落とす（このダンジョンでしか手に入らない限定品）。', exp:'報酬: 獲得経験値が20倍。ボスと踏破に、特別な報酬はない。', gold:'報酬: 獲得ゴールドが8倍。ボスと踏破に、特別な報酬はない。', souls:'報酬: 敵を倒すたびに魂がたくさん。ボスと踏破では大量に手に入る。', arena:`報酬: 敵がすべてボス。1体倒すごとに装備（レジェンド${d.boss[1]}・ミシック${d.boss[2]}）と深淵の欠片${d.frag[0]}〜${d.frag[1]}個。`, endless:`報酬: ボスごとにエピック以上の装備（確率 エピック${d.boss[0]}・レジェンド${d.boss[1]}・ミシック${d.boss[2]}）と、深淵の欠片${d.frag[0]}〜${d.frag[1]}個。`};
+  const kinds={mats:'報酬: 敵を倒すたびに素材がどっさり。ボスと踏破では大量（鉄・石・魂など）。装備はドロップしない。', limited:'報酬: 各階のボスが「限定装備」を確定で落とす（このダンジョンでしか手に入らない限定品）。', exp:`報酬: 獲得経験値が${d.emul||20}倍。ボスと踏破に、特別な報酬はない。`, gold:`報酬: 獲得ゴールドが${d.gmul||8}倍。ボスと踏破に、特別な報酬はない。`, souls:'報酬: 敵を倒すたびに魂がたくさん。ボスと踏破では大量に手に入る。', arena:`報酬: 敵がすべてボス。1体倒すごとに装備（レジェンド${d.boss[1]}・ミシック${d.boss[2]}）と深淵の欠片${d.frag[0]}〜${d.frag[1]}個。`, endless:`報酬: ボスごとにエピック以上の装備（確率 エピック${d.boss[0]}・レジェンド${d.boss[1]}・ミシック${d.boss[2]}）と、深淵の欠片${d.frag[0]}〜${d.frag[1]}個。`};
   const base = d.base ? `ステージ${d.base}相当` : `あなたの最高ステージ-${d.poff||2}（現在ステージ${Math.max(3, s.max_stage-(d.poff||2))}相当）`;
   let html = `<b>${esc(d.name)}</b><br><br>${esc(d.desc)}<br><br>入場料: ${d.fee.toLocaleString()} G${d.daily?'（毎日1回・無料）':''}<br>解放条件: ステージ${d.unlock}到達（あなたの最高 ${s.stats.best_stage}）<br>階層: ${d.floors?`${d.floors}階建て`:'無限（階が進むほど強くなる）'} / 1階の敵: ${base}<br>${esc(kinds[d.kind]||'')}<br><br>最高到達: B${s.dg.best[d.id]||0}F　状態: ${dgStatus(d)}`;
   if(G.dg) html += `<br><br>▶ 挑戦中: ${esc(DG_BY_ID[G.dg.id].name)} B${G.dg.floor}F`;
@@ -1469,6 +1487,7 @@ function bindUI(){
   $('btnRepayHalf').onclick=()=>repay(false);
   $('btnClosePanel').onclick=closePanel;
   $('panelBackdrop').onclick=closePanel;
+  $('btnDeleteSave').onclick=deleteSave;
   $('btnMode').onclick=toggleMode;
   $('btnStage').onclick=changeStage;
   $('btnStrike').onclick=strike;
