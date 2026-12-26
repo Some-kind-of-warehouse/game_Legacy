@@ -186,7 +186,7 @@ function drawSprite(ctx, grid, x, y, opts={}){ const scale=opts.scale||2; const 
 
 // state
 function newState(){ return { gold:0,debt:DEBT0,cleared:false,mats:Object.fromEntries(ALL_MATS.map(m=>[m,0])), lv:1,exp:0,pts:0,str:0,vit:0,agi:0, stage:1,max_stage:1,gen:0,artifacts:0, equip:Object.fromEntries(SLOTS.map(s=>[s,null])), inv:[], autosell:true, items:Object.fromEntries(ITEMS.map(i=>[i[0],0])), buffs:{atk:0,gold:0,exp:0}, stats:{kills:0,bosses:0,gold_total:0,legend:0,enhanced:0,fused:0,max_hit:0,play:0,best_stage:1,best_lv:1,mythic:0,unique:0}, daily:{date:"",bought:[]}, dg:{best:{},daily:{}}, rb:{atk:0,hp:0,gold:0,exp:0,drop:0}, codex:[], rebooks:0, ach:[], dex:{}, skills:{strike:0,heal:0,focus:0}, luk:0,tec:0, fac:Object.fromEntries(FACILITIES.map(f=>[f[0],0])), mates:Object.fromEntries(MATES.map(m=>[m[0],0])), pets:{}, pet_on:[], farm_acc:0, rarity_ver:2, saved_at:null }; }
-const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
+const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, matBuyQty:{}, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
 
 function log(msg){ const el=$('log'); const t=new Date().toLocaleTimeString('ja-JP',{hour12:false}); el.textContent = `[${t}] ${msg}\n` + el.textContent.slice(0,4000); }
 function floatText(x,y,text,color='#ffe14a',size=12,life=0.9){ G.floats.push({x,y,text,color,size,life,max:life,vy:-28}); }
@@ -905,15 +905,32 @@ function refreshShop(){
     const box=document.createElement('div'); box.className='box'; box.style.minWidth='150px';
     box.innerHTML = `<div><b>${m}</b></div><div class="small">所持 ${Math.floor(s.mats[m]||0).toLocaleString()}</div><div class="small">買 ${MAT_PRICE[m].toLocaleString()}G / 売 ${Math.max(1,Math.floor(MAT_PRICE[m]/2)).toLocaleString()}G</div>`;
     const row=document.createElement('div'); row.className='row'; row.style.marginTop='6px';
-    const b1=document.createElement('button'); b1.textContent='買1'; b1.onclick=()=>buyMat(m,1);
-    const b10=document.createElement('button'); b10.textContent='買10'; b10.onclick=()=>buyMat(m,10);
+    const inp=document.createElement('input'); inp.type='number'; inp.min='1'; inp.step='1'; inp.value=String(G.matBuyQty[m]||1); inp.style.width='72px';
+    inp.oninput=()=>{ const v=Math.floor(Number(inp.value)||0); if(v>0) G.matBuyQty[m]=v; };
+    const b1=document.createElement('button'); b1.textContent='買う'; b1.onclick=()=>buyMat(m, Math.max(1, Math.floor(Number(inp.value)||1)));
+    const bmax=document.createElement('button'); bmax.textContent='買えるだけ'; bmax.onclick=()=>buyMat(m, Math.floor(s.gold/MAT_PRICE[m]));
     const s1=document.createElement('button'); s1.textContent='売1'; s1.onclick=()=>sellMat(m,1);
     const sa=document.createElement('button'); sa.textContent='全売'; sa.onclick=()=>sellMat(m, Math.floor(s.mats[m]||0));
-    row.append(b1,b10,s1,sa); box.appendChild(row); ms.appendChild(box);
+    row.append(inp,b1,bmax,s1,sa); box.appendChild(row); ms.appendChild(box);
   }
 }
 function buyItem(key,n){ if(needBase('購入')) return; const s=G.s; const def=ITEMS.find(i=>i[0]===key); const price=def[3]*n; if(s.gold<price){ log('ゴールドが足りない。'); return; } s.gold-=price; s.items[key]=(s.items[key]||0)+n; log(`${def[1]} x${n} を購入した。`); refreshShop(); refreshTop(); }
-function buyMat(m,n){ if(needBase('素材購入')) return; const s=G.s; const price=MAT_PRICE[m]*n; if(s.gold<price){ log('ゴールドが足りない。'); return; } s.gold-=price; s.mats[m]=(s.mats[m]||0)+n; refreshShop(); refreshTop(); }
+function buyMat(m,n){
+  if(needBase('素材購入')) return;
+  const s=G.s;
+  n=Math.max(1, Math.floor(Number(n)||0));
+  const unit=MAT_PRICE[m];
+  const affordable=Math.floor(s.gold/unit);
+  if(affordable<=0){ log('ゴールドが足りない。'); return; }
+  let clamped=false;
+  if(n>affordable){ n=affordable; clamped=true; }
+  const price=unit*n;
+  s.gold-=price;
+  s.mats[m]=(s.mats[m]||0)+n;
+  G.matBuyQty[m]=n;
+  log(`${m} を${n}個購入した。（${jp(price)}G${clamped?'／予算内で買えるだけ':''}）`);
+  refreshShop(); refreshTop();
+}
 function sellMat(m,n){ if(needBase('素材売却')) return; const s=G.s; n=Math.max(0, Math.min(n, Math.floor(s.mats[m]||0))); if(n<=0) return; const gain=Math.max(1, Math.floor(MAT_PRICE[m]/2))*n; s.mats[m]-=n; s.gold+=gain; refreshShop(); refreshTop(); }
 
 // ---------- smith ----------
