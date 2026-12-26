@@ -70,7 +70,7 @@
 <body>
 <div class="wrap">
   <div class="top">
-    <div id="debt" class="debt">借金: 1,000,000,000 G</div>
+    <div id="debt" class="debt">借金: 1,000,000,000,000,000,000,000 G</div>
     <div id="goldTop" class="gold">所持金: 0 G</div>
     <div style="margin-left:auto" class="row">
       <button id="btnRepayAll">返済(全額)</button>
@@ -123,8 +123,26 @@
                 <div class="row" style="margin-top:6px"><button id="btnSynthPickA">素材Aにする</button><button id="btnSynthPickB">素材Bにする</button></div>
                 <div id="synthInfo" class="kv small" style="margin-top:6px">素材A: -<br>素材B: -</div>
                 <div class="row" style="margin-top:6px"><button id="btnSynthDo">合成する（素材2つ消費）</button><button id="btnSynthClear">選択クリア</button></div>
-                <div class="hint">同じ部位同士がおすすめ。違う部位でも合成できますが、結果はAの部位になります。</div>
+                <div class="hint">同じ部位の装備同士でのみ合成できます。異なる部位は選び直してください。</div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-store">
+          <div id="storeInfo" class="small muted" style="margin-bottom:8px"></div>
+          <div class="cols">
+            <div class="box" style="flex:1;min-width:340px"><h3>バッグ（「装備」タブの持ち物）</h3><ul class="list" id="storeInvList" style="max-height:520px"></ul></div>
+            <div class="box" style="flex:1;min-width:340px"><h3>倉庫（装備とは別管理）</h3><ul class="list" id="storeList" style="max-height:520px"></ul></div>
+            <div class="box" style="width:340px">
+              <h3>詳細・操作</h3>
+              <div id="storeDetail" class="kv kvPre muted">左右のリストから装備を選んでください。</div>
+              <div class="btns" style="margin-top:8px">
+                <button id="btnToStore">→ 倉庫へしまう</button>
+                <button id="btnFromStore">← バッグへ出す</button>
+                <button id="btnEquipFromStore">倉庫からそのまま装備</button>
+              </div>
+              <div class="hint">倉庫はバッグ枠を圧迫しません。売却・錬成・合成はバッグの装備のみ対象です。倉庫・バッグとも拠点でのみ操作できます。</div>
             </div>
           </div>
         </div>
@@ -188,7 +206,7 @@
           <div class="helpSec">
             <h3>はじめに（目指すゴール）</h3>
             <ul>
-              <li>目的は <b>借金 10億G を返済すること</b>。左上の「返済(全額)」「返済(所持金の半分)」で少しずつ減らせます。</li>
+              <li>目的は <b>借金 10垓G を返済すること</b>。左上の「返済(全額)」「返済(所持金の半分)」で少しずつ減らせます。</li>
               <li>モンスターを倒すとゴールド・経験値・素材・装備が手に入ります。上部のステージ番号を変えると、解放済みのステージへ移動できます。</li>
               <li>「強撃 (TP100)」「ヒール (TP150)」は手動でも使えます。最初は「スキル自動」「回復薬自動」を ON にしておくと楽です。</li>
               <li>ボスを倒すと次のステージが解放されます。「ボスで次ステージへ」を ON にすると自動で進みます。</li>
@@ -205,8 +223,9 @@
           <div class="helpSec">
             <h3>施設の使い方</h3>
             <ul>
-              <li><b>宿屋 / 倉庫 / 訓練場 / 商会 / 素材庫</b>：施設タブで強化。回復、持ち物枠、スキル上限、売値・ゴールド、放置での素材産出が良くなります。</li>
-              <li><b>酒場 / ペット小屋</b>：仲間を雇ったり、ペットの卵を孵して同行させたりできます。同行枠はペット小屋を強化すると増えます。</li>
+              <li><b>宿屋 / バッグ / 倉庫 / 訓練場 / 商会 / 素材庫</b>：施設タブで強化。回復、バッグの収納枠、倉庫の収納枠、スキル上限、売値・ゴールド、放置での素材産出が良くなります。「バッグ」と「倉庫」は別々にアップグレードできます。</li>
+              <li><b>倉庫タブ</b>：装備タブの持ち物（バッグ）とは別に武器・防具をしまっておけます。バッグがいっぱいでも倉庫に避難でき、鍛冶・売却・合成の対象外なので大事な装備を安全に保管できます。容量は「倉庫」施設Lvで増えます（「バッグ」施設とは別アップグレード）。</li>
+              <li><b>酒場 / ペット小屋</b>：仲間を雇ったり、ペットの卵を孵して同行させたりできます。同行枠はペット小屋を強化すると増えます。特定ダンジョンのボスが落とす<b>上位卵</b>からは、全8種の上位ペットが孵化します。「上位ペット～%」は通常とは別枠で攻撃力・HPに乗算されます。</li>
               <li><b>工房（鍛冶）</b>：装備の強化、一覧で選んだ<b>1つだけ</b>の効果の数値振り直し、別の効果への変更ができます。</li>
               <li><b>ショップ</b>：回復薬などの消耗品と素材の売買。素材は個数を入力して好きな数だけ買えます（売値は買値の半額）。</li>
               <li><b>闇市</b>：毎日更新される掘り出し物。ゴールドか素材で購入でき、工房の通常ロールを超える効果が付くこともあります。</li>
@@ -219,8 +238,10 @@
             <ul>
               <li>「おまかせ装備」で、現在いちばん強い装備を自動で着せられます。</li>
               <li><b>錬成</b>：同じ部位・同じレア度の装備3つで、1つ上のレア度の装備を作ります。</li>
-              <li><b>合成</b>：持ち物の装備2つを混ぜて、レア度・強化値・基礎値・効果をごちゃまぜにした1つを作ります。</li>
-              <li>「ロック切替」で売却・合成・錬成から守れます。ノーマル自動売却も便利です。</li>
+              <li><b>合成</b>：<b>同じ部位</b>の持ち物装備2つを混ぜて、レア度・強化値・基礎値・効果をごちゃまぜにした1つを作ります（異なる部位は不可）。</li>
+              <li><b>転生の書</b>（転生タブで深淵の欠片200個と交換）：レア度・強化値・効果をそのまま残したまま基礎値を永続強化できます。通常の装備転生（ミシック+100）はレア度・強化値がリセットされます。</li>
+              <li>「ロック切替」で売却・合成・錬成から守れます。ノーマル自動売却も便利です。完全に保管したいなら「倉庫」へ。</li>
+              <li>武器種に<b>大鎌（HP吸収）</b>と<b>鎖鎌（ドロップ率）</b>が追加され、氷の精霊・影の悪魔・黄金の守護竜などの新敵や、新名品・固有装備も登場します。</li>
             </ul>
           </div>
           <div class="helpSec">
@@ -252,6 +273,7 @@
   <div class="controls" id="menuBar" style="padding-top:0">
     <button data-panel="status">ステータス</button>
     <button data-panel="equip">装備</button>
+    <button data-panel="store">倉庫</button>
     <button data-panel="shop">ショップ</button>
     <button data-panel="smith">鍛冶</button>
     <button data-panel="market">闇市</button>

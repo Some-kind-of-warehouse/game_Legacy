@@ -5,6 +5,7 @@ const A = window.LEGACY_ASSETS;
 const D = A.data;
 const S = A.sprites;
 // --- web balance/additions (runtime patch) ---
+D.DEBT0 = 1000000000000000000000; // 借金 10垓G（10^21）
 // ショップの素材価格は元のまま（D.MAT_PRICEはassets由来）
 D.DAILY_SLOTS = [[10,0],[20,1],[35,2],[50,3],[72,4],[95,4]];
 D.DAILY_MATS = {
@@ -27,6 +28,230 @@ D.DUNGEONS = D.DUNGEONS.concat([
   {id:"void", name:"虚無の果て", kind:"endless", fee:500000000000, unlock:135, base:180, step:9, floors:null, theme:5, daily:false, boss:[0,0,100], frag:[48,96], desc:"何もない虚無の空間。混沌の迷宮を超える過酷な試練。ボスは必ずミシックを落とし、深淵の欠片も桁違い。"}
 ]);
 D.DUNGEONS.sort((a,b)=> (a.unlock-b.unlock) || (a.fee-b.fee)); // 解放順に並べる
+
+// 既存「倉庫」施設は「バッグ」へ改名し、新たに独立した「倉庫」施設を追加
+for(const b of D.BUILDINGS) if(b[0]==='storage') b[1]='バッグ';
+for(const f of D.FACILITIES) if(f[0]==='storage') f[1]='バッグ';
+D.BUILDINGS.splice(2, 0, ['warehouse', '倉庫']);
+D.BUILD_OPEN['warehouse'] = 'fac';
+D.FACILITIES.splice(2, 0, ['warehouse', '倉庫', 10, 600]);
+// 倉庫の建物スプライトはバッグ施設の絵を冷色にアレンジして流用
+S.buildings['warehouse'] = {};
+for(const [tier, grid] of Object.entries(S.buildings.storage)){
+  if(tier==='_id') continue;
+  S.buildings['warehouse'][tier] = grid.map(row=>row.map(c=>{
+    if(!c || c[0]!=='#') return c;
+    const n=parseInt(c.slice(1),16);
+    const r=Math.round(((n>>16)&255)*0.75), g=Math.round(((n>>8)&255)*0.9), b=Math.min(255,Math.round((n&255)*1.25+20));
+    return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  }));
+}
+
+// --- 新敵（スプライト＋図鑑） ---
+D.MONSTER_COUNT = 17;
+D.DEX_NAMES.push('氷の精霊', '影の悪魔', '黄金の守護竜');
+function makeNewMonsterGrid(pal, shape){
+  const N=48, g=Array.from({length:N},()=>Array(N).fill(null));
+  const put=(x,y,c)=>{ x=Math.round(x); y=Math.round(y); if(x>=0&&x<N&&y>=0&&y<N) g[y][x]=c; };
+  const rect=(x0,y0,w,h,c)=>{ for(let y=y0;y<y0+h;y++) for(let x=x0;x<x0+w;x++) put(x,y,c); };
+  const oval=(cx,cy,rx,ry,c)=>{ for(let y=cy-ry;y<=cy+ry;y++) for(let x=cx-rx;x<=cx+rx;x++){ const dx=(x-cx)/rx, dy=(y-cy)/ry; if(dx*dx+dy*dy<=1) put(x,y,c); } };
+  const line=(x0,y0,x1,y1,w,c)=>{ const steps=Math.max(Math.abs(x1-x0),Math.abs(y1-y0)); for(let i=0;i<=steps;i++){ const t=steps?i/steps:0; rect(x0+(x1-x0)*t-w/2, y0+(y1-y0)*t-w/2, w, w, c); } };
+  const [outline,dk,main,light,eye,acc]=pal;
+  if(shape===0){
+    oval(24,30,10,14,main); oval(24,26,7,10,light);
+    for(let i=-2;i<=2;i++) rect(24+i*5-1, 6+Math.abs(i)*4, 3, 12-Math.abs(i)*2, i%2?acc:light);
+    oval(20,25,2,2,eye); oval(28,25,2,2,eye); rect(18,39,12,3,dk);
+  } else if(shape===1){
+    oval(24,28,11,13,main); oval(24,25,8,9,dk);
+    rect(13,8,4,10,acc); rect(31,8,4,10,acc);
+    for(let i=0;i<9;i++){ rect(4+i, 16+i, 8-i, 3, dk); rect(36-i,16+i,8-i,3,dk); }
+    oval(19,24,2,2,eye); oval(29,24,2,2,eye); rect(20,32,8,2,light);
+  } else if(shape===2){
+    oval(24,28,13,12,main); oval(24,26,10,9,light);
+    for(let i=0;i<10;i++){ rect(5+i,20-i/2,6,3,dk); rect(37-i,20-i/2,6,3,dk); }
+    rect(22,6,4,10,acc); rect(15,10,4,8,acc); rect(29,10,4,8,acc);
+    oval(19,24,2,2,eye); oval(29,24,2,2,eye); rect(17,36,14,4,dk);
+  } else if(shape===3){ // 雷鳥
+    line(6,26,20,18,5,dk); line(42,26,28,18,5,dk);
+    line(8,20,18,16,3,acc); line(40,20,30,16,3,acc);
+    oval(24,27,8,11,main); oval(24,24,5,7,light);
+    rect(22,10,4,8,acc); rect(26,13,7,3,acc); rect(20,22,2,2,eye); rect(27,22,2,2,eye);
+    rect(22,34,4,9,dk); rect(16,42,16,3,dk);
+  } else if(shape===4){ // 海皇の使い
+    line(10,40,18,32,5,main); line(18,32,28,34,5,light); line(28,34,36,24,5,main);
+    oval(24,19,8,8,main); oval(24,17,6,6,light);
+    rect(14,10,4,7,acc); rect(30,10,4,7,acc); rect(20,6,8,3,acc);
+    oval(21,18,2,2,eye); oval(27,18,2,2,eye);
+    rect(32,12,9,3,dk); rect(37,8,3,9,dk);
+  } else if(shape===5){ // 時空の守護者
+    rect(13,16,22,24,main); rect(16,19,16,16,light);
+    oval(24,23,6,6,dk); oval(24,23,3,3,acc); rect(23,15,2,8,acc); rect(23,23,7,2,acc);
+    rect(16,6,4,10,acc); rect(28,6,4,10,acc); rect(12,10,24,4,dk);
+    oval(20,29,2,2,eye); oval(28,29,2,2,eye); rect(15,40,6,6,dk); rect(27,40,6,6,dk);
+  } else if(shape===6){ // 運命の女神
+    oval(24,9,7,7,acc); oval(24,9,5,5,null);
+    rect(22,14,4,6,light);
+    rect(13,20,22,22,main); line(13,22,5,14,4,light); line(35,22,43,14,4,light);
+    rect(17,25,14,14,light); oval(20,22,2,2,eye); oval(28,22,2,2,eye);
+    line(16,41,10,46,4,main); line(32,41,38,46,4,main); rect(24,20,3,14,acc);
+  } else { // 終焉の鳳凰
+    line(6,22,18,18,5,dk); line(42,22,30,18,5,dk);
+    for(let i=-2;i<=2;i++) line(24+i*3,34,24+i*6,45,3, i%2?acc:light);
+    oval(24,24,8,10,main); oval(24,21,6,7,light);
+    rect(22,8,3,8,acc); rect(26,6,3,10,acc); rect(20,10,3,6,acc);
+    oval(20,21,2,2,eye); oval(28,21,2,2,eye); rect(22,31,4,5,dk);
+  }
+  const out=g.map(row=>row.slice());
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    if(g[y][x]) continue;
+    let near=false;
+    for(let dy=-1;dy<=1&&!near;dy++) for(let dx=-1;dx<=1;dx++){
+      const nx=x+dx, ny=y+dy;
+      if(nx>=0&&nx<N&&ny>=0&&ny<N&&g[ny][nx]){ near=true; break; }
+    }
+    if(near) out[y][x]=outline;
+  }
+  return out;
+}
+S.monsters['14'] = makeNewMonsterGrid(['#10344a','#1f6b8e','#4ab8e8','#a8e8ff','#ffe14a','#e0f8ff'], 0);
+S.monsters['15'] = makeNewMonsterGrid(['#1a1026','#3a1848','#662888','#a85ad0','#ff5a7a','#d090ff'], 1);
+S.monsters['16'] = makeNewMonsterGrid(['#3a2408','#9a6416','#e0a830','#ffe27a','#ff5a3a','#fff0a0'], 2);
+S.monsters['17'] = makeNewMonsterGrid(['#2a2010','#c07810','#ffc23a','#fff0a0','#ffffff','#ffe860'], 3);
+S.monsters['18'] = makeNewMonsterGrid(['#082438','#106088','#2098c8','#7ae0ff','#ffe14a','#40d8b0'], 4);
+S.monsters['19'] = makeNewMonsterGrid(['#1a1c30','#4a5070','#8a92b8','#d8e0ff','#ff8a50','#e8c060'], 5);
+S.monsters['20'] = makeNewMonsterGrid(['#2a1038','#7a3098','#d068e8','#ffc0f0','#ffe14a','#ff80b8'], 6);
+S.monsters['21'] = makeNewMonsterGrid(['#3a0808','#a82010','#e84818','#ffb030','#ffe14a','#fff280'], 7);
+
+// 上位ペット（通常卵ではなく、一部ダンジョンのボス限定ドロップの卵から入手）
+D.UPPER_PETS = [
+  {key:'ufrost',   name:'氷の精霊',       idx:14, per:6.5,  costBase:800000,   dungeon:'moon',      desc:'氷結の加護'},
+  {key:'ushadow',  name:'影の悪魔',       idx:15, per:7.5,  costBase:2000000,  dungeon:'hell',      desc:'影の加護'},
+  {key:'udragon',  name:'黄金の守護竜',   idx:16, per:9.0,  costBase:5000000,  dungeon:'void',      desc:'竜の加護'},
+  {key:'uthunder', name:'雷鳥の精霊',     idx:17, per:8.0,  costBase:1200000,  dungeon:'sky',       desc:'雷鳴の加護'},
+  {key:'usea',     name:'海皇の使い',     idx:18, per:8.5,  costBase:3000000,  dungeon:'shipgrave', desc:'潮流の加護'},
+  {key:'uchrono',  name:'時空の守護者',   idx:19, per:10.0, costBase:8000000,  dungeon:'clock',     desc:'時空の加護'},
+  {key:'ufortune', name:'運命の女神',     idx:20, per:11.0, costBase:12000000, dungeon:'casino',    desc:'運命の加護'},
+  {key:'uphoenix', name:'終焉の鳳凰',     idx:21, per:12.5, costBase:20000000, dungeon:'ragnarok',  desc:'不死の加護'}
+];
+
+// --- 新装備（新武器種・バリエーション・名品・特殊効果付き） ---
+D.WTYPES.scythe = {name:'大鎌', atk:1.45, spd:-0.05, fx:{leech:4}, desc:'HP吸収+4%／重い一撃'};
+D.WTYPES.chain  = {name:'鎖鎌', atk:1.05, spd:0.15,  fx:{drop:10}, desc:'ドロップ率+10%／軽快な連撃'};
+D.WVAR.scythe = [['鎌',0.9,-0.05,{},1],['大鎌',1.1,-0.05,{},12],['雙刃の大鎌',1.35,-0.1,{crit:4},40]];
+D.WVAR.chain  = [['鎖鎌',0.85,0.15,{},1],['旋風鎖鎌',1.05,0.2,{dodge:3},12],['星穿ちの鎖',1.25,0.25,{drop:8},40]];
+Object.assign(D.NOUN, {
+  '鎌':['鎌','m'], '大鎌':['大鎌','m'], '雙刃の大鎌':['雙刃の大鎌','m'],
+  '鎖鎌':['鎖鎌','m'], '旋風鎖鎌':['旋風鎖鎌','m'], '星穿ちの鎖':['星穿ちの鎖','m']
+});
+S.weapons.scythe = {g:S.weapons.great.g, grip:S.weapons.great.grip};
+S.weapons.chain  = {g:S.weapons.dagger.g, grip:S.weapons.dagger.grip};
+D.UNIQUES.push(
+  {id:'eclipse', name:'影喰らいの大鎌エクリプス', wt:'scythe', color:'#b060ff', stats:{leech:5, crit:8}, desc:'HP吸収+5%・会心率+8%／攻撃時14%で影斬り（攻撃力x2.0）'},
+  {id:'chrono',  name:'時鎖の鎖鎌クロノス',       wt:'chain',  color:'#7ae0ff', stats:{drop:20, spd:0.25}, desc:'ドロップ率+20%・攻撃速度+0.25／攻撃時12%で時停止（1.5秒）'}
+);
+D.NAMED.push(
+  {id:'n_frost_blade', name:'氷晶の大鎌',     slot:'武器', wt:'scythe', r:2, bm:1.5, stats:{leech:4, critdmg:25}, desc:'氷の精霊の力。HP吸収+4%・会心ダメージ+25%', color:'#8ae0ff', min:18, from:[14]},
+  {id:'n_shadow_chain',name:'影縛りの鎖鎌',   slot:'武器', wt:'chain',  r:3, bm:1.8, stats:{drop:18, dodge:6}, desc:'影の悪魔を縛る鎖。ドロップ率+18%・回避+6%', color:'#b060ff', min:35, from:[15]},
+  {id:'n_dragon_scythe',name:'守護竜の大鎌',  slot:'武器', wt:'scythe', r:4, bm:2.3, stats:{leech:8, atk_pct:20, crit:10}, desc:'黄金の守護竜の鱗。HP吸収+8%・攻撃力+20%・会心率+10%', color:'#ffd23a', min:60, from:[16]},
+  {id:'n_frost_armor', name:'氷晶の鎧',       slot:'鎧',   r:3, bm:1.9, stats:{hp_pct:18, def:12}, desc:'凍てつく守り。HP+18%・防御力+12', color:'#8ae0ff', min:30, only:'clock'},
+  {id:'n_shadow_ring', name:'影の指輪',       slot:'アクセ', r:4, bm:2.2, stats:{atk_pct:20, critdmg:40, leech:5}, desc:'影に宿る力。攻撃力+20%・会心ダメージ+40%・HP吸収+5%', color:'#a060e8', min:60, only:'hell'},
+  {id:'n_eclipse', name:'影喰らいの大鎌エクリプス', slot:'武器', wt:'scythe', r:4, bm:2.4, stats:{leech:5, crit:8}, pid:'eclipse', desc:'HP吸収+5%・会心率+8%／攻撃時14%で影斬り（攻撃力x2.0）', color:'#b060ff', min:55, from:[-1,-2]},
+  {id:'n_chrono',  name:'時鎖の鎖鎌クロノス',       slot:'武器', wt:'chain',  r:4, bm:2.2, stats:{drop:20, spd:0.25}, pid:'chrono', desc:'ドロップ率+20%・攻撃速度+0.25／攻撃時12%で時停止（1.5秒）', color:'#7ae0ff', min:65, from:[-2]}
+);
+
+// --- 既存装備種の通常装備バリエーションを大幅追加（名品ではなく一般ドロップ） ---
+function regVarName(name){ D.NOUN[name] = [name, 'm']; }
+function addWVar(wt, list){
+  for(const [name,bm,spd,fx,min] of list){ D.WVAR[wt].push([name,bm,spd,fx,min]); regVarName(name); }
+}
+function addKVar(slot, kindIdx, list){
+  for(const [name,bm,fx,min] of list){ D.KVAR[slot][kindIdx].push([name,bm,fx,min]); regVarName(name); }
+}
+addWVar('sword', [
+  ['八角剣',1.05,0,{crit:2},6], ['シルバーソード',1.15,0.05,{gold_pct:3},16], ['ルーンブレード',1.3,0.05,{atk_pct:5,exp_pct:3},34]
+]);
+addWVar('great', [
+  ['グレートソード',1.15,-0.1,{boss:4},8], ['処刑人の大剣',1.35,-0.15,{critdmg:15},22], ['山斬りの巨剣',1.55,-0.2,{boss:10},42]
+]);
+addWVar('axe', [
+  ['戦斧',1.15,-0.05,{atk_pct:3},6], ['両刃の斧',1.3,-0.1,{crit:3},18], ['裂地の大斧',1.5,-0.15,{boss:12},40]
+]);
+addWVar('spear', [
+  ['鉾',1.05,0,{multi:3},6], ['長柄の槍',1.2,0,{boss:6},16], ['星貫きの槍',1.35,0.05,{multi:8,crit:3},38]
+]);
+addWVar('dagger', [
+  ['短刃',0.85,0.35,{crit:3},6], ['影の匕首',1.0,0.45,{crit:5,dodge:2},18], ['双牙の短剣',1.15,0.5,{multi:6,crit:4},40]
+]);
+addWVar('staff', [
+  ['木の枝',0.8,0,{tp:1},3], ['ルーンスタッフ',1.0,0,{tp:2,skill:0.15},14], ['星辰の杖',1.2,0.05,{tp:4,skill:0.3},36]
+]);
+addWVar('bow', [
+  ['短弓',0.9,0.15,{dodge:2},4], ['狩人の弓',1.1,0.2,{crit:3},16], ['連射の長弓',1.25,0.3,{multi:6,dodge:4},38]
+]);
+addWVar('katana', [
+  ['小太刀',1.0,0.15,{crit:3},6], ['居合刀',1.25,0.1,{critdmg:15,spd:0.1},20], ['鬼切りの太刀',1.4,0.05,{crit:6,critdmg:25},42]
+]);
+addWVar('hammer', [
+  ['鉄球槌',1.3,-0.2,{boss:5},8], ['破城のハンマー',1.6,-0.3,{boss:10,critdmg:10},24], ['大地の槌',1.9,-0.35,{boss:15},45]
+]);
+addWVar('tome', [
+  ['テキスト',0.85,0,{exp_pct:3},3], ['錬金の書',1.05,0.05,{tp:2,gold_pct:3},16], ['叡智の魔導書',1.25,0.1,{tp:4,skill:0.3,exp_pct:5},38]
+]);
+addWVar('scythe', [
+  ['鎌',0.95,-0.05,{leech:2},4], ['死神の鎌',1.2,-0.05,{leech:4,crit:3},24], ['冥界の大鎌',1.45,-0.1,{leech:6,critdmg:20},46]
+]);
+addWVar('chain', [
+  ['鎖',0.9,0.1,{drop:4},4], ['絡み鎖',1.1,0.15,{drop:8,dodge:2},22], ['破魔の鎖',1.35,0.2,{drop:12,crit:4},46]
+]);
+addKVar('鎧',0, [
+  ['布の上衣',0.9,{},2], ['革の胸当て',1.05,{dodge:1},8], ['猟師のジャケット',1.2,{dodge:3,spd:0.03},18], ['風舞う軽鎧',1.35,{dodge:6,spd:0.05},36]
+]);
+addKVar('鎧',1, [
+  ['鉄の胸甲',1.1,{hp_pct:2},5], ['鋼の板鎧',1.25,{hp_pct:4,def:2},14], ['城塞の重鎧',1.45,{hp_pct:6,def:4},28], ['覇王の甲冑',1.6,{hp_pct:8,def:6},48]
+]);
+addKVar('鎧',2, [
+  ['修行者の法衣',0.85,{tp:1},4], ['星紋のローブ',1.0,{tp:2,exp_pct:3},16], ['精霊のローブ',1.2,{tp:3,skill:0.15},32], ['賢者至宝の衣',1.4,{tp:5,skill:0.3,hp_pct:5},50]
+]);
+addKVar('兜',0, [
+  ['布の帽',0.9,{},2], ['旅人の帽子',1.05,{gold_pct:2},8], ['探求者の帽子',1.2,{exp_pct:5,tp:1},20], ['星見の帽子',1.35,{exp_pct:8,crit:2},40]
+]);
+addKVar('兜',1, [
+  ['青銅の兜',1.0,{hp_pct:2},5], ['鉄の陣笠',1.15,{def:2,dodge:1},12], ['角付き兜',1.35,{hp_pct:5,boss:3},28], ['龍鱗の兜',1.5,{hp_pct:7,def:5},48]
+]);
+addKVar('兜',2, [
+  ['花の冠',0.9,{gold_pct:3},3], ['月桂の冠',1.1,{exp_pct:4,gold_pct:3},14], ['秘銀の冠',1.3,{gold_pct:6,crit:2},30], ['神々の冠',1.5,{gold_pct:9,atk_pct:4},50]
+]);
+addKVar('手',0, [
+  ['毛糸の手袋',0.9,{},2], ['皮革の手袋',1.05,{spd:0.02},8], ['職人の手袋',1.2,{spd:0.05,crit:2},20], ['迅雷の手袋',1.35,{spd:0.12,crit:3},40]
+]);
+addKVar('手',1, [
+  ['青銅の籠手',1.0,{},4], ['鋼の籠手',1.2,{crit:2,def:2},14], ['竜皮の籠手',1.4,{crit:4,atk_pct:4},30], ['戦神の籠手',1.6,{crit:6,critdmg:15},50]
+]);
+addKVar('手',2, [
+  ['鉄の小手',1.0,{boss:2},5], ['重鋼のガントレット',1.25,{boss:5,atk_pct:3},18], ['砕岩のガントレット',1.45,{boss:8,atk:8},34], ['巨神のガントレット',1.65,{boss:12,atk:14},52]
+]);
+addKVar('足',0, [
+  ['草履',0.9,{},2], ['長靴',1.05,{dodge:1},8], ['軽快なランニングシューズ',1.2,{spd:0.08,dodge:2},20], ['風神の鞋',1.4,{spd:0.15,dodge:4},42]
+]);
+addKVar('足',1, [
+  ['銅のブーツ',1.0,{def:1},5], ['鉄の陣靴',1.2,{dodge:3,def:2},14], ['騎兵のブーツ',1.4,{spd:0.06,dodge:4},30], ['龍蹄のブーツ',1.6,{spd:0.1,dodge:6,hp_pct:4},50]
+]);
+addKVar('足',2, [
+  ['木の下駄',0.9,{gold_pct:2},3], ['旅路のサンダル',1.05,{drop:3},10], ['商売のサンダル',1.2,{gold_pct:5,drop:4},24], ['福運の草履',1.4,{gold_pct:8,drop:6},44]
+]);
+addKVar('アクセ',0, [
+  ['真鍮の指輪',0.9,{crit:1},3], ['ルビーの指輪',1.15,{atk_pct:4,crit:2},14], ['サファイアの指輪',1.25,{hp_pct:5,tp:2},22], ['エメラルドの指輪',1.35,{drop:8,gold_pct:5},36], ['ダイヤの指輪',1.5,{crit:5,atk_pct:6},50]
+]);
+addKVar('アクセ',1, [
+  ['貝殻の首飾り',0.9,{exp_pct:2},3], ['真珠のネックレス',1.15,{hp_pct:4,dodge:2},14], ['琥珀のペンダント',1.3,{gold_pct:6,exp_pct:4},28], ['女神の首飾り',1.5,{hp_pct:8,exp_pct:8,tp:3},48]
+]);
+addKVar('アクセ',2, [
+  ['麻の腕輪',0.9,{atk_pct:2},3], ['青銅の腕輪',1.1,{atk_pct:4},12], ['金の腕輪',1.3,{atk_pct:6,gold_pct:4},26], ['闘神の腕輪',1.5,{atk_pct:8,critdmg:15},48]
+]);
+addKVar('アクセ',3, [
+  ['狼の牙のお守り',1.0,{atk:4},6], ['恵みのお守り',1.15,{hp:20,hp_pct:3},16], ['商売繁盛のお守り',1.3,{gold_pct:8,drop:5},30], ['不死の護符',1.5,{leech:3,hp_pct:8,def:5},50]
+]);
+
 const $ = (id)=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=(a,b)=>Math.random()*(b-a)+a;
@@ -113,7 +338,8 @@ function skillVal(key, lv){ if(key==='strike') return 3 + 0.25*lv; if(key==='hea
 function skillDesc(key, lv){ const s=SKILLS_DEF.find(x=>x[0]===key); return s[2].replace('{:.2f}', skillVal(key,lv).toFixed(2)).replace('{:.1f}', skillVal(key,lv).toFixed(1)).replace('{:.0f}', skillVal(key,lv).toFixed(0)); }
 function facDesc(key, lv){
   if(key==='inn') return `出撃時にTPが${Math.min(100,10*lv)}%溜まった状態で始まる／回復薬の回復量 ${Math.min(100,50+5*lv)}%`;
-  if(key==='storage') return `装備の持ち物上限 ${100+20*lv}個`;
+  if(key==='storage') return `バッグ上限 ${100+20*lv}個`;
+  if(key==='warehouse') return `倉庫上限 ${30+10*lv}個`;
   if(key==='dojo') return `EXP獲得 +${3*lv}%`;
   if(key==='bank') return `ゴールド獲得 +${3*lv}%`;
   if(key==='farm') return `1分ごとに素材を自動生産（量x${lv}）` + (lv>=5?"・鉄と石も":"") + (lv>=10?"・魂も":"") + "（放置中も生産）";
@@ -149,6 +375,7 @@ function itemDetail(it){ const stat=SLOT_STAT[it.slot]; const lines=[itemName(it
 function sellValue(it){ return Math.max(1, Math.floor(30 * Math.pow(4,it.r) * Math.pow(1.12, it.lvl||0))); }
 function canRebirth(it){ return !!it && it.r>=4 && (it.lvl||0) >= LV_CAP[4]; }
 function rebirthItem(it){ const n=it.rbn||0; it.base *= (RARITY[0][1]/RARITY[it.r][1]) * ((1+EB_BONUS*(n+1))/(1+EB_BONUS*n)); it.r=0; it.lvl=0; it.rbn=n+1; it.fx=rollFx(1,0); }
+function rebirthItemBook(it){ const n=it.rbn||0; it.base *= (1+EB_BONUS*(n+1))/(1+EB_BONUS*n); it.rbn=n+1; } // レア度・強化値・効果はそのまま
 function expNeed(lv){ return Math.floor(20*Math.pow(1.15, lv-1) + lv*5); }
 
 function rarityColor(r){ return RCOL[r]||'#fff'; }
@@ -186,8 +413,8 @@ const bgCache={}; function getBg(key){ if(!bgCache[key]) bgCache[key]=(key==='to
 function drawSprite(ctx, grid, x, y, opts={}){ const scale=opts.scale||2; const img=gridToCanvas(grid, scale, opts.flash||null); const dw=img.width, dh=img.height; const dx=Math.round(x-dw/2); const dy=Math.round(y-dh); ctx.save(); if(opts.alpha!==undefined) ctx.globalAlpha=opts.alpha; if(opts.flip){ ctx.translate(Math.round(x),0); ctx.scale(-1,1); ctx.drawImage(img, Math.round(-dw/2), Math.round(y-dh)); } else { ctx.drawImage(img, dx, dy); } ctx.restore(); return {x:dx,y:dy,w:dw,h:dh}; }
 
 // state
-function newState(){ return { gold:0,debt:DEBT0,cleared:false,mats:Object.fromEntries(ALL_MATS.map(m=>[m,0])), lv:1,exp:0,pts:0,str:0,vit:0,agi:0, stage:1,max_stage:1,gen:0,artifacts:0, equip:Object.fromEntries(SLOTS.map(s=>[s,null])), inv:[], autosell:true, items:Object.fromEntries(ITEMS.map(i=>[i[0],0])), buffs:{atk:0,gold:0,exp:0}, stats:{kills:0,bosses:0,gold_total:0,legend:0,enhanced:0,fused:0,max_hit:0,play:0,best_stage:1,best_lv:1,mythic:0,unique:0}, daily:{date:"",bought:[]}, dg:{best:{},daily:{}}, rb:{atk:0,hp:0,gold:0,exp:0,drop:0}, codex:[], rebooks:0, ach:[], dex:{}, skills:{strike:0,heal:0,focus:0}, luk:0,tec:0, fac:Object.fromEntries(FACILITIES.map(f=>[f[0],0])), mates:Object.fromEntries(MATES.map(m=>[m[0],0])), pets:{}, pet_on:[], farm_acc:0, rarity_ver:2, saved_at:null }; }
-const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, matBuyQty:{}, saveDisabled:false, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
+function newState(){ return { gold:0,debt:DEBT0,cleared:false,mats:Object.fromEntries(ALL_MATS.map(m=>[m,0])), lv:1,exp:0,pts:0,str:0,vit:0,agi:0, stage:1,max_stage:1,gen:0,artifacts:0, equip:Object.fromEntries(SLOTS.map(s=>[s,null])), inv:[], store:[], autosell:true, items:Object.fromEntries([...ITEMS.map(i=>[i[0],0]),...D.UPPER_PETS.map(p=>['egg_'+p.key,0])]), buffs:{atk:0,gold:0,exp:0}, stats:{kills:0,bosses:0,gold_total:0,legend:0,enhanced:0,fused:0,max_hit:0,play:0,best_stage:1,best_lv:1,mythic:0,unique:0}, daily:{date:"",bought:[]}, dg:{best:{},daily:{}}, rb:{atk:0,hp:0,gold:0,exp:0,drop:0}, codex:[], rebooks:0, ach:[], dex:{}, skills:{strike:0,heal:0,focus:0}, luk:0,tec:0, fac:Object.fromEntries(FACILITIES.map(f=>[f[0],0])), mates:Object.fromEntries(MATES.map(m=>[m[0],0])), pets:{}, pet_on:[], upper_pets:{}, upper_pet_on:[], farm_acc:0, rarity_ver:2, saved_at:null }; }
+const G = { s:newState(), mon:null, kills:0, acc_h:0, acc_m:0, hp:20, tp:0, sel:null, storeSel:null, mode:'field', t:0, scroll:0, atk_t:0, flash_t:0, text_cd:0, spawn_t:1, floats:[], bgKey:null, slow_t:0, ach_txt:'', mate_acc:{}, mate_t:{}, dailyCache:null, dg:null, projs:[], bolts:[], freeze_t:0, cur_wt:'sword', cur_col:'#cfd8e3', panel:null, invTab:0, smithIdx:-1, smithFxIdx:0, codexIdx:-1, dgIdx:0, rbIdx:-1, synthA:null, synthB:null, matBuyQty:{}, saveDisabled:false, last:now(), alast:now(), lastSave:now(), scene:null, sctx:null, weaponImg:null, heroImg:null, weaponGrip:[0,0] };
 
 function log(msg){ const el=$('log'); const t=new Date().toLocaleTimeString('ja-JP',{hour12:false}); el.textContent = `[${t}] ${msg}\n` + el.textContent.slice(0,4000); }
 function floatText(x,y,text,color='#ffe14a',size=12,life=0.9){ G.floats.push({x,y,text,color,size,life,max:life,vy:-28}); }
@@ -214,14 +441,23 @@ function petBonus(){
   return b;
 }
 function petSlotN(){ const lv=G.s.fac.kennel||0; return lv===0?0:(1+Math.floor(lv/4)); }
+function petSlotsUsed(){ return (G.s.pet_on||[]).length + (G.s.upper_pet_on||[]).length; }
+function upperPetPct(){
+  let p=0;
+  for(const up of D.UPPER_PETS){ if((G.s.upper_pet_on||[]).includes(up.key) && G.s.upper_pets[up.key]) p += up.per*G.s.upper_pets[up.key]; }
+  return p;
+}
+function upperPetMult(){ return 1 + upperPetPct()/100; }
 function curStage(){ if(G.dg) return G.dg.base + (G.dg.floor-1)*DG_BY_ID[G.dg.id].step; return G.s.stage; }
 function stageTheme(){ return ((curStage()-1)/10|0) % THEMES.length; }
 
 function invRoom(){ return G.s.inv.length < 100 + 20*(G.s.fac.storage||0); }
+function storeCap(){ return 30 + 10*(G.s.fac.warehouse||0); }
+function storeRoom(){ return (G.s.store||[]).length < storeCap(); }
 function noteItem(it){ const nid=it.nid; if(nid && !G.s.codex.includes(nid)){ G.s.codex.push(nid); log(`装備図鑑に登録: ${NAMED_BY_ID[nid].name}`); } }
 function giveItem(it, head){ const s=G.s; if(it.r>=3) s.stats.legend++; if(it.r>=4) s.stats.mythic++; if(it.uid||it.pid) s.stats.unique++; noteItem(it); if(invRoom()) s.inv.push(it); else { s.gold += sellValue(it); log(head + `：持ち物がいっぱいで ${itemName(it)} を売却した（${jp(sellValue(it))}G）`); return; } log(`${head}：${itemName(it)}`); floatText(HX+40, FOOT-120, "★ " + RARITY[it.r][0] + "装備！", rarityTextColor(it.r), 14, 1.4); refreshEquip(); }
 function bestiaryCount(){ const n=new Set(); for(const x of NAMED) n.add(x.id); for(const x of UNIQUES) n.add(x.id); return n.size; }
-function ownedNamedCount(){ const s=new Set(G.s.codex||[]); for(const sl of SLOTS){ const it=G.s.equip[sl]; if(it && it.nid) s.add(it.nid); } for(const it of G.s.inv){ if(it && it.nid) s.add(it.nid); } return s.size; }
+function ownedNamedCount(){ const s=new Set(G.s.codex||[]); for(const sl of SLOTS){ const it=G.s.equip[sl]; if(it && it.nid) s.add(it.nid); } for(const it of G.s.inv){ if(it && it.nid) s.add(it.nid); } for(const it of G.s.store){ if(it && it.nid) s.add(it.nid); } return s.size; }
 
 function calc(){
   const s=G.s;
@@ -267,10 +503,11 @@ function calc(){
   t.atk_pct += 3*(rb.atk||0); t.hp_pct += 3*(rb.hp||0);
   t.gold_pct += 3*(rb.gold||0); t.exp_pct += 3*(rb.exp||0); t.drop += 3*(rb.drop||0);
   const gm = 1 + 0.25*(s.gen||0) + 0.01*(s.artifacts||0) + 0.01*(s.ach||[]).length + dexBonus();
+  const um = upperPetMult(); // 上位ペット～%：通常％プールとは別枠の最終乗算
   const b=s.buffs||{};
   return {
-    atk: (5 + s.str*2 + t.atk) * (1 + t.atk_pct/100) * gm * (b.atk>0?1.5:1),
-    maxhp: (50 + s.vit*10 + t.hp) * (1 + t.hp_pct/100) * gm,
+    atk: (5 + s.str*2 + t.atk) * (1 + t.atk_pct/100) * gm * um * (b.atk>0?1.5:1),
+    maxhp: (50 + s.vit*10 + t.hp) * (1 + t.hp_pct/100) * gm * um,
     def: s.vit + t.def,
     aps: clamp(1 + s.agi*0.03 + t.spd, 0.3, 20.0),
     tpgain: 5 + t.tp + 0.5*(s.skills.focus||0),
@@ -317,6 +554,8 @@ function weaponProcs(st,dmg){
   else if(uid==='tuna' && r<0.08*pw){ G.freeze_t=1.5*pw; floatText(MX,FOOT-130,'ビチビチ！','#8ab8e8',14,1.0); }
   else if(uid==='excalibur' && r<0.10*pw){ ex=st.atk*3*pw; txt='聖光！'; col='#fff2a0'; G.hp=Math.min(st.maxhp, G.hp + st.maxhp*0.03); }
   else if(uid==='longinus' && r<0.12*pw){ ex=st.atk*2.5*pw; txt='聖槍！'; col='#ff9ab0'; addBolt(); }
+  else if(uid==='eclipse' && r<0.14*pw){ ex=st.atk*2.0*pw; txt='影斬り！'; col='#b060ff'; }
+  else if(uid==='chrono' && r<0.12*pw){ G.freeze_t=1.5*pw; floatText(MX,FOOT-130,'時停止！','#7ae0ff',14,1.0); }
   if(uid==='darkblade') G.hp=Math.max(1.0, G.hp - st.maxhp*0.004);
   if(ex){ m.hp-=ex; G.s.stats.max_hit=Math.max(G.s.stats.max_hit||0, ex); floatText(MX+rndi(-20,20), FOOT-135, txt+jp(ex), col, 13, 1.0); }
 }
@@ -370,6 +609,7 @@ function dungeonKill(m, st){ const s=G.s, dg=G.dg; if(!dg) return; const d=DG_BY
   else if(kind==='souls'){ dgGain('魂', rndi(100,200)*fl); log(`${fl}階を制覇！ 魂があふれ出した。`); }
   else if(kind==='exp' || kind==='gold'){ log(`${fl}階を制覇！`); }
   else { if(d.frag[1]) dgGain('深淵の欠片', rndi(d.frag[0], d.frag[1]) + Math.floor(fl/3), true); let it; if(kind==='limited') it=makeLimited(dg.id); else { const rar=weightedChoice([2,3,4], d.boss); it=makeItem(curStage(), false, rar, st.luck, null, true); } giveItem(it, `${fl}階を制覇！`); }
+  for(const up of D.UPPER_PETS){ if(up.dungeon===dg.id && Math.random()<0.25){ const k='egg_'+up.key; s.items[k]=(s.items[k]||0)+1; log(`★${d.name}のボスが「${up.name}の上位卵」を落とした！（価値 ${jp(up.costBase)}G・ペットタブで孵化）`); floatText(HX+60, FOOT-160, `★ ${up.name}の卵！`, '#ffd23a', 15, 2.0); } }
   if(d.floors && fl >= d.floors){ if(kind==='mats'){ for(const mat of MATS) dgGain(mat, mat==='魂'?100:500); } else if(kind==='souls') dgGain('魂',500); endDungeon('踏破した！', true); return; }
   dg.floor += 1; s.dg.best[dg.id] = Math.max(s.dg.best[dg.id]||0, dg.floor); G.kills=-1; G.hp = Math.min(st.maxhp, G.hp + st.maxhp*0.25); checkAch();
 }
@@ -391,13 +631,14 @@ function enterDungeon(did='abyss'){
   spawn(); log(`${d.name} B${G.dg.floor}F へ突入！`); closePanel(); refreshAll();
 }
 
-function useItem(key){ const s=G.s; if((s.items[key]||0)<=0) return; if(key==='potion'){ s.items[key]--; const st=calc(), rate=Math.min(1.0,0.5+0.05*(s.fac.inn||0)); G.hp=Math.min(st.maxhp, G.hp + st.maxhp*rate); floatText(HX+30, FOOT-90, '+'+jp(st.maxhp*rate), '#60ff80', 14, 1.0); } else if(key==='tpdrink'){ s.items[key]--; G.tp=TP_MAX; } else if(key==='atkpot'||key==='incense'||key==='book'){ s.items[key]--; const def=BUFF_OF[key]; s.buffs[def[0]]=def[1]; log(`${BUFF_NAME[def[0]]}！（${def[1]}秒）`); } else if(key==='reset'){ s.items[key]--; const pts=s.pts+s.str+s.vit+s.agi+s.luk+s.tec; s.str=s.vit=s.agi=s.luk=s.tec=0; s.pts=pts; log('ステータスを振り直せる（ポイントが戻った）。'); } else if(key==='egg'){ s.items[key]--; hatchEgg(); } refreshTop(); refreshShop(); refreshPet(); }
-function hatchEgg(){ const s=G.s; const w=PETS.map(p=> s.pets[p[0]]?1:3); const sel=weightedChoice(PETS,w); const [key,name]=sel; if(s.pets[key]){ s.pets[key]=Math.min(PET_MAX, s.pets[key]+1); log(`卵から${name}が孵った！（すでに仲間なのでLv${s.pets[key]}に成長）`); } else { s.pets[key]=1; log(`卵から${name}が孵った！ 新しいペットだ！`); if((s.pet_on||[]).length < petSlotN()) s.pet_on.push(key); } checkAch(); refreshPet(); }
+function useItem(key){ const s=G.s; if((s.items[key]||0)<=0) return; if(key==='potion'){ s.items[key]--; const st=calc(), rate=Math.min(1.0,0.5+0.05*(s.fac.inn||0)); G.hp=Math.min(st.maxhp, G.hp + st.maxhp*rate); floatText(HX+30, FOOT-90, '+'+jp(st.maxhp*rate), '#60ff80', 14, 1.0); } else if(key==='tpdrink'){ s.items[key]--; G.tp=TP_MAX; } else if(key==='atkpot'||key==='incense'||key==='book'){ s.items[key]--; const def=BUFF_OF[key]; s.buffs[def[0]]=def[1]; log(`${BUFF_NAME[def[0]]}！（${def[1]}秒）`); } else if(key==='reset'){ s.items[key]--; const pts=s.pts+s.str+s.vit+s.agi+s.luk+s.tec; s.str=s.vit=s.agi=s.luk=s.tec=0; s.pts=pts; log('ステータスを振り直せる（ポイントが戻った）。'); } else if(key==='egg'){ s.items[key]--; hatchEgg(); } else if(key.startsWith('egg_')){ s.items[key]--; hatchUpperEgg(key.slice(4)); } refreshTop(); refreshShop(); refreshPet(); }
+function hatchEgg(){ const s=G.s; const w=PETS.map(p=> s.pets[p[0]]?1:3); const sel=weightedChoice(PETS,w); const [key,name]=sel; if(s.pets[key]){ s.pets[key]=Math.min(PET_MAX, s.pets[key]+1); log(`卵から${name}が孵った！（すでに仲間なのでLv${s.pets[key]}に成長）`); } else { s.pets[key]=1; log(`卵から${name}が孵った！ 新しいペットだ！`); if(petSlotsUsed() < petSlotN()) s.pet_on.push(key); } checkAch(); refreshPet(); }
+function hatchUpperEgg(key){ const s=G.s; const up=D.UPPER_PETS.find(p=>p.key===key); if(!up) return; const lv=s.upper_pets[key]||0; if(lv>=PET_MAX){ log(`${up.name}はすでに最大Lvです。`); s.items['egg_'+key]++; return; } s.upper_pets[key]=lv+1; log(`★上位ペット「${up.name}」が孵った！（Lv${lv+1}・上位ペット+${(up.per*(lv+1)).toFixed(1)}%）`); if(!lv && petSlotsUsed() < petSlotN()) s.upper_pet_on.push(key); floatText(HX+60, FOOT-150, `★ ${up.name} 誕生！`, '#ffd23a', 15, 1.8); checkAch(); refreshPet(); refreshTop(); }
 
 function strike(){ if(!(G.mon && G.mode==='field')) return; const st=calc(); const cost=STRIKE_COST - (st.uid==='sage'?30:0); if(G.tp < cost) return; G.tp -= cost; const dmg = st.atk * (skillVal('strike', G.s.skills.strike||0) + st.skill); G.mon.hp -= dmg; G.s.stats.max_hit=Math.max(G.s.stats.max_hit,dmg); G.atk_t=0.25; G.flash_t=0.15; floatText(MX, FOOT-100, '強撃！ '+jp(dmg), '#ffb030', 15, 1.0); if(G.mon.hp<=0) kill(st); refreshTop(); }
 function heal(){ if(G.tp < HEAL_COST) return; G.tp -= HEAL_COST; const st=calc(); const amount = st.maxhp * skillVal('heal', G.s.skills.heal||0) / 100; G.hp = Math.min(st.maxhp, G.hp + amount); floatText(HX+30, FOOT-90, '+'+jp(amount), '#60ff80', 14, 1.0); refreshTop(); }
 
-function repay(all){ const s=G.s; const amt = Math.min(Math.floor(s.gold * (all?1:0.5)), s.debt); if(amt<=0) return; s.gold-=amt; s.debt-=amt; log(`${jp(amt)}G 返済した。残り ${jp(s.debt)}G`); if(s.debt<=0 && !s.cleared){ s.debt=0; s.cleared=true; log('借金1,000,000,000ゴールドを完済しました！ おめでとう！ ここからが本番です。'); alert('借金1,000,000,000ゴールドを完済しました！\nおめでとう！ ここからが本番です。'); } checkAch(); refreshTop(); }
+function repay(all){ const s=G.s; const amt = Math.min(Math.floor(s.gold * (all?1:0.5)), s.debt); if(amt<=0) return; s.gold-=amt; s.debt-=amt; log(`${jp(amt)}G 返済した。残り ${jp(s.debt)}G`); if(s.debt<=0 && !s.cleared){ s.debt=0; s.cleared=true; log(`借金${jp(DEBT0)}ゴールドを完済しました！ おめでとう！ ここからが本番です。`); alert(`借金${jp(DEBT0)}ゴールドを完済しました！\nおめでとう！ ここからが本番です。`); } checkAch(); refreshTop(); }
 
 // ---------- rendering ----------
 function ensureScene(){ if(G.scene) return; G.scene=$('scene'); G.sctx=G.scene.getContext('2d'); G.sctx.imageSmoothingEnabled=false; }
@@ -530,10 +771,14 @@ function drawScene(dt){
       slot++;
     }
   }
-  (G.s.pet_on||[]).slice(0,3).forEach((key,j)=>{
-    const p=PETS.find(x=>x[0]===key); if(!p) return;
-    const spr=S.monsters[String(p[2])]; if(!spr) return;
-    drawSprite(ctx,spr,hx+150+j*52,FOOT-128+Math.round(Math.sin(t*4+j)*4),{scale:1});
+  const activePets=[];
+  for(const key of (G.s.pet_on||[])){ const p=PETS.find(x=>x[0]===key); if(p) activePets.push({idx:p[2],upper:false}); }
+  for(const key of (G.s.upper_pet_on||[])){ const up=D.UPPER_PETS.find(x=>x.key===key); if(up) activePets.push({idx:up.idx,upper:true}); }
+  activePets.slice(0,3).forEach((p,j)=>{
+    const spr=S.monsters[String(p.idx)]; if(!spr) return;
+    const px=hx+150+j*52, py=FOOT-128+Math.round(Math.sin(t*4+j)*4);
+    if(p.upper){ ctx.save(); ctx.fillStyle='rgba(255,210,58,0.35)'; ctx.beginPath(); ctx.arc(px,py-24,28,0,Math.PI*2); ctx.fill(); ctx.restore(); }
+    drawSprite(ctx,spr,px,py,{scale:1});
   });
 
   if(G.mode==='field'){
@@ -603,7 +848,7 @@ function deleteSave(){
   try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
   G.s = newState();
   G.mode='field'; G.dg=null; G.mon=null; G.kills=0; G.hp=calc().maxhp; G.tp=0;
-  G.sel=null; G.synthA=null; G.synthB=null; G.matBuyQty={};
+  G.sel=null; G.storeSel=null; G.synthA=null; G.synthB=null; G.matBuyQty={};
   G.smithIdx=-1; G.smithFxIdx=0; G.rbIdx=-1; G.codexIdx=-1; G.dgIdx=0;
   G.dailyCache=null; G.floats=[]; G.projs=[]; G.bolts=[]; G.mate_acc={}; G.mate_t={};
   $('stageInput').value='1';
@@ -627,6 +872,10 @@ function load(){
     // ensure nested
     for(const m of ALL_MATS) if(base.mats[m]===undefined) base.mats[m]=0;
     for(const it of ITEMS) if(base.items[it[0]]===undefined) base.items[it[0]]=0;
+    for(const up of D.UPPER_PETS) if(base.items['egg_'+up.key]===undefined) base.items['egg_'+up.key]=0;
+    if(!Array.isArray(base.store)) base.store=[];
+    if(!base.upper_pets || typeof base.upper_pets!=='object') base.upper_pets={};
+    if(!Array.isArray(base.upper_pet_on)) base.upper_pet_on=[];
     for(const k of ['atk','gold','exp']) if(base.buffs[k]===undefined) base.buffs[k]=0;
     for(const f of FACILITIES) if(base.fac[f[0]]===undefined) base.fac[f[0]]=0;
     for(const m of MATES) if(base.mates[m[0]]===undefined) base.mates[m[0]]=0;
@@ -660,12 +909,12 @@ function showPanel(name){
   $('panelHost').classList.add('show');
   $('panelBackdrop').classList.add('show');
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active', p.id==='panel-'+name));
-  const titles={equip:'装備', shop:'ショップ・アイテム', smith:'鍛冶', skill:'スキル', fac:'拠点施設', mate:'仲間', pet:'ペット', market:'闇市', dungeon:'ダンジョン', rebirth:'転生', dex:'図鑑', ach:'実績・統計', codex:'装備図鑑', status:'ステータス', help:'ヘルプ・遊び方'};
+  const titles={equip:'装備', store:'倉庫', shop:'ショップ・アイテム', smith:'鍛冶', skill:'スキル', fac:'拠点施設', mate:'仲間', pet:'ペット', market:'闇市', dungeon:'ダンジョン', rebirth:'転生', dex:'図鑑', ach:'実績・統計', codex:'装備図鑑', status:'ステータス', help:'ヘルプ・遊び方'};
   $('panelTitle').textContent = titles[name]||'メニュー';
   refreshPanel(name);
 }
 function closePanel(){ G.panel=null; $('panelHost').classList.remove('show'); $('panelBackdrop').classList.remove('show'); }
-function refreshPanel(name){ if(!name) return; ({equip:refreshEquip,shop:refreshShop,smith:refreshSmith,skill:refreshSkill,fac:refreshFac,mate:refreshMate,pet:refreshPet,market:refreshMarket,dungeon:refreshDungeon,dex:refreshDex,ach:refreshAch,codex:refreshCodex,status:refreshStatus,rebirth:refreshRebirth})[name]?.(); }
+function refreshPanel(name){ if(!name) return; ({equip:refreshEquip,store:refreshStore,shop:refreshShop,smith:refreshSmith,skill:refreshSkill,fac:refreshFac,mate:refreshMate,pet:refreshPet,market:refreshMarket,dungeon:refreshDungeon,dex:refreshDex,ach:refreshAch,codex:refreshCodex,status:refreshStatus,rebirth:refreshRebirth})[name]?.(); }
 function refreshAll(){ refreshTop(); if(G.panel) refreshPanel(G.panel); }
 
 // ---------- top / bars ----------
@@ -730,6 +979,62 @@ function refreshEquip(){
 }
 
 function getSelectedItem(){ const s=G.s; if(!G.sel) return null; if(G.sel.src==='eq') return s.equip[G.sel.slot]||null; if(G.sel.src==='inv') return s.inv[G.sel.index]||null; return null; }
+
+// ---------- storage panel ----------
+function storeSelectedItem(){
+  const sel=G.storeSel; if(!sel) return null;
+  return (sel.src==='inv'? G.s.inv : G.s.store)[sel.index] || null;
+}
+function fillStoreList(el, arr, src){
+  el.innerHTML='';
+  arr.forEach((it,i)=>{
+    const li=document.createElement('li');
+    li.className = (G.storeSel && G.storeSel.src===src && G.storeSel.index===i)?'sel':'';
+    li.style.color = rarityColor(it.r);
+    li.textContent = (it.lock?'🔒 ':'') + itemName(it) + '  ' + (it.fx||[]).slice(0,2).map(([k,v])=>fxText(k,v*(FLATK.has(k)?enhMult(it):1))).join(' / ');
+    li.onclick=()=>{ G.storeSel={src,index:i}; refreshStore(); };
+    el.appendChild(li);
+  });
+}
+function refreshStore(){
+  const s=G.s;
+  $('storeInfo').textContent = `バッグ ${s.inv.length} / ${100+20*(s.fac.storage||0)}個（バッグLvで拡張）　倉庫 ${s.store.length} / ${storeCap()}個（倉庫Lvで拡張・拠点でのみ操作可）`;
+  fillStoreList($('storeInvList'), s.inv, 'inv');
+  fillStoreList($('storeList'), s.store, 'store');
+  const cur=storeSelectedItem();
+  $('storeDetail').textContent = cur ? itemDetail(cur) : '左右のリストから装備を選んでください。';
+  $('storeDetail').style.color = cur ? '#222' : '#666';
+  $('btnToStore').disabled = !cur || G.storeSel.src!=='inv' || !storeRoom() || cur.lock;
+  $('btnFromStore').disabled = !cur || G.storeSel.src!=='store' || !invRoom();
+  $('btnEquipFromStore').disabled = !cur || G.storeSel.src!=='store' || !invRoom();
+}
+function moveInvToStore(){
+  if(needBase('倉庫への収納')) return;
+  const sel=G.storeSel; if(!sel || sel.src!=='inv') return;
+  const it=G.s.inv[sel.index]; if(!it) return;
+  if(it.lock){ log('ロック中の装備は倉庫へしまえません。'); return; }
+  if(!storeRoom()){ log('倉庫がいっぱいです（倉庫施設を強化すると増えます）。'); return; }
+  G.s.inv.splice(sel.index,1); G.s.store.push(it); G.storeSel={src:'store',index:G.s.store.length-1};
+  log(`${itemTitle(it)} を倉庫へしまった。`); refreshStore(); refreshEquipIfOpen(); refreshTop();
+}
+function moveStoreToInv(){
+  if(needBase('倉庫からの取り出し')) return;
+  const sel=G.storeSel; if(!sel || sel.src!=='store') return;
+  const it=G.s.store[sel.index]; if(!it) return;
+  if(!invRoom()){ log('バッグがいっぱいです。'); return; }
+  G.s.store.splice(sel.index,1); G.s.inv.push(it); G.storeSel={src:'inv',index:G.s.inv.length-1};
+  log(`${itemTitle(it)} をバッグへ出した。`); refreshStore(); refreshEquipIfOpen(); refreshTop();
+}
+function equipFromStore(){
+  if(needBase('倉庫からの装備')) return;
+  const sel=G.storeSel; if(!sel || sel.src!=='store') return;
+  const it=G.s.store[sel.index]; if(!it) return;
+  if(!invRoom()){ log('バッグがいっぱいです。先に空きを作ってください。'); return; }
+  const slot=it.slot, old=G.s.equip[slot];
+  G.s.store.splice(sel.index,1); G.s.equip[slot]=it;
+  if(old) G.s.inv.push(old);
+  G.storeSel=null; log(`${slot}に ${itemTitle(it)} を装備した（倉庫から）。`); refreshStore(); refreshEquipIfOpen(); refreshTop();
+}
 
 function equipSelected(){
   const s=G.s; if(!G.sel || G.sel.src!=='inv') { log('持ち物の装備を選んでください。'); return; }
@@ -802,7 +1107,8 @@ function refreshSynthUI(){
   if(G.synthB && !s.inv.includes(G.synthB) && !Object.values(s.equip).includes(G.synthB)) G.synthB=null;
   const a=G.synthA, b=G.synthB;
   const cost = (a&&b) ? (500000 + ((a.r||0)+(b.r||0))*500000) : null;
-  el.innerHTML = `素材A: ${a?esc(synthLabel(a)):'-'}<br>素材B: ${b?esc(synthLabel(b)):'-'}${cost?`<br><span class="muted">合成費用: ${jp(cost)}G</span>`:''}`;
+  const slotWarn = (a&&b&&a.slot!==b.slot) ? '<br><span style="color:#c0153a">※異なる部位は合成できません</span>' : '';
+  el.innerHTML = `素材A: ${a?esc(synthLabel(a)):'-'}<br>素材B: ${b?esc(synthLabel(b)):'-'}${cost?`<br><span class="muted">合成費用: ${jp(cost)}G</span>`:''}${slotWarn}`;
 }
 function synthPick(which){
   if(needBase('合成')) return;
@@ -820,6 +1126,7 @@ function synthDo(){
   const a=G.synthA, b=G.synthB;
   if(!a||!b){ log('素材Aと素材Bを選んでください。'); return; }
   if(a===b){ log('同じ装備は合成できない。'); return; }
+  if(a.slot!==b.slot){ log('異なる部位の装備は合成できません。同じ部位同士を選んでください。'); return; }
   if(!s.inv.includes(a) || !s.inv.includes(b)){ log('素材が持ち物に見つからない。'); synthClear(); return; }
   if(a.lock || b.lock){ log('ロック中の装備は合成に使えない。'); return; }
   const cost = 500000 + (a.r+b.r)*500000;
@@ -1089,7 +1396,7 @@ function petEffectText(fmt, per, lv){ return fmt.replace(/\{:\.2f\}/g, (per*lv).
 function refreshPet(){
   const s=G.s; const box=$('petList'); box.innerHTML='';
   const slots=petSlotN();
-  box.innerHTML=`<div class="small muted">同行スロット: ${(s.pet_on||[]).length}/${slots}（ペット小屋で増加）　未入手のペットは卵から孵化すると分かります。</div>`;
+  box.innerHTML=`<div class="small muted">同行スロット: ${petSlotsUsed()}/${slots}（ペット小屋で増加）　未入手のペットは卵から孵化すると分かります。<br>上位ペット効果合計: <b style="color:#b060ff">上位ペット+${upperPetPct().toFixed(1)}%（攻撃力・HP ×${upperPetMult().toFixed(3)}／通常％とは別枠の乗算）</b></div>`;
   for(const [key,name,idx,ek,per,fmt] of PETS){
     const lv=s.pets[key]||0; const on=(s.pet_on||[]).includes(key);
     const cost=Math.floor(1000*Math.pow(1.4,lv));
@@ -1099,12 +1406,34 @@ function refreshPet(){
       ? `<b>${name}</b> Lv ${lv}/${PET_MAX} ${on?'<span style="color:#0a0">【同行中】</span>':''}<div class="small">${esc(petEffectText(fmt,per,lv))}</div><div class="small muted">${lv<PET_MAX?`育成: ${jp(cost)}G`:'最大Lv'}</div>`
       : '<b>？？？（未入手）</b><div class="small">効果: ？？？</div><div class="small muted">卵から孵化すると分かる</div>');
     const b1=document.createElement('button'); b1.textContent = on?'同行を外す':'同行する'; b1.style.margin='6px 6px 0 0'; b1.disabled=!lv;
-    b1.onclick=()=>{ if(on){ s.pet_on=s.pet_on.filter(x=>x!==key); } else { if((s.pet_on||[]).length>=slots){ log('同行枠がありません。ペット小屋を強化すると増えます。'); return; } s.pet_on.push(key);} refreshPet(); refreshTop(); };
+    b1.onclick=()=>{ if(on){ s.pet_on=s.pet_on.filter(x=>x!==key); } else { if(petSlotsUsed()>=slots){ log('同行枠がありません。ペット小屋を強化すると増えます。'); return; } s.pet_on.push(key);} refreshPet(); refreshTop(); };
     const b2=document.createElement('button'); b2.textContent='育成'; b2.disabled=!lv||lv>=PET_MAX;
     b2.onclick=()=>{ if(needBase('ペットの育成')) return; if(lv>=PET_MAX) return; if(s.gold<cost){ log('ゴールドが足りない。'); return; } s.gold-=cost; s.pets[key]=lv+1; log(`${name}がLv${s.pets[key]}になった！`); checkAch(); refreshPet(); refreshTop(); };
     row.append(b1,b2); box.appendChild(row);
   }
-  $('petEggInfo').textContent = `ペットの卵: ${s.items.egg||0}個`;
+  // 上位ペット
+  const upHead=document.createElement('div'); upHead.className='box'; upHead.style.margin='12px 0 6px 0'; upHead.style.background='#f3ecff';
+  upHead.innerHTML='<h3>上位ペット（限定ダンジョンのボスが落とす上位卵から入手）</h3><div class="small muted">上位ペット～%は通常の％上昇とは別枠で、攻撃力・HPに最終乗算されます（例: 上位ペット+25% → ×1.25）。</div>';
+  box.appendChild(upHead);
+  for(const up of D.UPPER_PETS){
+    const lv=s.upper_pets[up.key]||0, on=(s.upper_pet_on||[]).includes(up.key);
+    const egg=s.items['egg_'+up.key]||0;
+    const srcDg=DG_BY_ID[up.dungeon];
+    const cost=Math.floor(up.costBase*Math.pow(1.5,lv));
+    const spr = S.monsters[String(up.idx)] ? `<img src="${gridToCanvas(S.monsters[String(up.idx)],2,lv?null:'sil').toDataURL()}" style="width:48px;height:48px;image-rendering:pixelated;vertical-align:middle;margin-right:8px">` : '';
+    const row=document.createElement('div'); row.className='box'; row.style.margin='6px 0';
+    row.innerHTML=spr + (lv
+      ? `<b style="color:#7a35c0">${up.name}</b> Lv ${lv}/${PET_MAX} ${on?'<span style="color:#0a0">【同行中】</span>':''}<div class="small">上位ペット+${(up.per*lv).toFixed(1)}%（${up.desc}）／卵の価値 ${jp(up.costBase)}G</div><div class="small muted">${lv<PET_MAX?`育成: ${jp(cost)}G`:'最大Lv'}</div>`
+      : `<b>？？？（未入手）</b><div class="small">上位ペット+？？？／卵の価値 ${jp(up.costBase)}G</div><div class="small muted">「${srcDg?srcDg.name:up.dungeon}」のボス限定ドロップ</div>`);
+    const b0=document.createElement('button'); b0.textContent=`上位卵を孵化 (${egg})`; b0.style.margin='6px 6px 0 0'; b0.disabled=!egg||lv>=PET_MAX;
+    b0.onclick=()=>{ if(needBase('上位卵の孵化')) return; if((s.items['egg_'+up.key]||0)<=0) return; s.items['egg_'+up.key]--; hatchUpperEgg(up.key); refreshPet(); refreshTop(); };
+    const b1=document.createElement('button'); b1.textContent = on?'同行を外す':'同行する'; b1.style.margin='6px 6px 0 0'; b1.disabled=!lv;
+    b1.onclick=()=>{ if(on){ s.upper_pet_on=s.upper_pet_on.filter(x=>x!==up.key); } else { if(petSlotsUsed()>=slots){ log('同行枠がありません。ペット小屋を強化すると増えます。'); return; } s.upper_pet_on.push(up.key);} refreshPet(); refreshTop(); };
+    const b2=document.createElement('button'); b2.textContent='育成'; b2.disabled=!lv||lv>=PET_MAX;
+    b2.onclick=()=>{ if(needBase('ペットの育成')) return; if(lv>=PET_MAX) return; if(s.gold<cost){ log('ゴールドが足りない。'); return; } s.gold-=cost; s.upper_pets[up.key]=lv+1; log(`上位ペット${up.name}がLv${lv+1}になった！（上位ペット+${(up.per*(lv+1)).toFixed(1)}%）`); checkAch(); refreshPet(); refreshTop(); };
+    row.append(b0,b1,b2); box.appendChild(row);
+  }
+  $('petEggInfo').textContent = `ペットの卵: ${s.items.egg||0}個　上位卵: ` + D.UPPER_PETS.map(up=>`${up.name} ${s.items['egg_'+up.key]||0}`).join(' / ');
 }
 function hatchFromUI(){ const s=G.s; if((s.items.egg||0)<=0){ log('ペットの卵がない。'); return; } s.items.egg--; hatchEgg(); refreshPet(); refreshTop(); }
 
@@ -1254,8 +1583,8 @@ function refreshRebirth(){
     detail += `\n\n覚醒: ${r>=4?'最高レア度です':`${RARITY[r][0]} → ${RARITY[r+1][0]}  転生の雫 ${RB_RARITY_COST[r]}`}`+
       `\n固有強化: ${!hasU?'固有効果のない装備です':ulv>=10?'最大です':`+${ulv} → +${ulv+1}  転生の雫 ${6+4*ulv}`}`+
       `\n強化上限拡張: ${cb>=4?'最大です':`上限 +${lvlCap(cur)} → +${lvlCap(cur)+5}  転生の雫 ${5+3*cb}`}`+
-      `\n装備転生: ${canRebirth(cur)?'転生できます（転生の書でも可）':`条件を満たしていません（${RARITY[r][0]} +${cur.lvl||0}）`}`+
-      `\n転生後基礎値: x${(1+EB_BONUS*n).toFixed(1)} → x${(1+EB_BONUS*(n+1)).toFixed(1)}`;
+      `\n装備転生（ミシック+100）: ${canRebirth(cur)?'転生できます（レア度0・強化+0にリセット）':`条件を満たしていません（${RARITY[r][0]} +${cur.lvl||0}）`}`+
+      `\n転生の書: レア度・強化値・効果を維持したまま転生（基礎値 x${(1+EB_BONUS*n).toFixed(1)} → x${(1+EB_BONUS*(n+1)).toFixed(1)}）`;
   }
   $('rbDetail').textContent = detail;
   const act=$('rbActions'); act.innerHTML='';
@@ -1284,7 +1613,7 @@ function refreshRebirth(){
   mk('転生の書で装備を転生させる', ()=>{
     const it=G.rbEntries?.[G.rbIdx]; if(!it) return;
     if((s.rebooks||0)<=0){ log('転生の書がない。'); return; }
-    s.rebooks--; rebirthItem(it); log(`転生の書で転生した！ ${itemName(it)}（基礎値x${(1+EB_BONUS*(it.rbn||0)).toFixed(1)}）`);
+    s.rebooks--; rebirthItemBook(it); log(`転生の書で転生した！ レア度・強化値はそのまま ${itemName(it)}（基礎値x${(1+EB_BONUS*(it.rbn||0)).toFixed(1)}）`);
     refreshRebirth(); refreshEquipIfOpen(); refreshTop();
   }, !cur || (s.rebooks||0)<=0);
   mk(`深淵の欠片 ${EB_BOOK_COST}個 → 転生の書 1冊`, ()=>{
@@ -1503,6 +1832,9 @@ function bindUI(){
   $('btnSynthPickB').onclick=()=>synthPick('B');
   $('btnSynthDo').onclick=synthDo;
   $('btnSynthClear').onclick=synthClear;
+  $('btnToStore').onclick=moveInvToStore;
+  $('btnFromStore').onclick=moveStoreToInv;
+  $('btnEquipFromStore').onclick=equipFromStore;
   $('chkAutoSell').onchange=(e)=>{ G.s.autosell = e.target.checked; };
   $('btnHatch').onclick=hatchFromUI;
   $('btnEnterDg').onclick=()=>enterDungeon(DUNGEONS[G.dgIdx]?.id || 'abyss');
@@ -1519,6 +1851,7 @@ function boot(){
   load();
   for(const sl of SLOTS) if(G.s.equip[sl]) fixItem(G.s.equip[sl]);
   for(const it of G.s.inv) fixItem(it);
+  for(const it of G.s.store) fixItem(it);
   // make sure inv is array
   if(!Array.isArray(G.s.inv)) G.s.inv=[];
   G.hp = calc().maxhp;
