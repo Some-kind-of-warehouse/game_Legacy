@@ -640,12 +640,13 @@ function doOfflineReward(){
 function showPanel(name){
   G.panel=name;
   $('panelHost').classList.add('show');
+  $('panelBackdrop').classList.add('show');
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active', p.id==='panel-'+name));
   const titles={equip:'装備', shop:'ショップ・アイテム', smith:'鍛冶', skill:'スキル', fac:'拠点施設', mate:'仲間', pet:'ペット', market:'闇市', dungeon:'ダンジョン', rebirth:'転生', dex:'図鑑', ach:'実績・統計', codex:'装備図鑑', status:'ステータス'};
   $('panelTitle').textContent = titles[name]||'メニュー';
   refreshPanel(name);
 }
-function closePanel(){ G.panel=null; $('panelHost').classList.remove('show'); }
+function closePanel(){ G.panel=null; $('panelHost').classList.remove('show'); $('panelBackdrop').classList.remove('show'); }
 function refreshPanel(name){ if(!name) return; ({equip:refreshEquip,shop:refreshShop,smith:refreshSmith,skill:refreshSkill,fac:refreshFac,mate:refreshMate,pet:refreshPet,market:refreshMarket,dungeon:refreshDungeon,dex:refreshDex,ach:refreshAch,codex:refreshCodex,status:refreshStatus,rebirth:refreshRebirth})[name]?.(); }
 function refreshAll(){ refreshTop(); if(G.panel) refreshPanel(G.panel); }
 
@@ -979,9 +980,8 @@ function refreshSmith(){
   const enhTxt = (cur.lvl||0)>=lvlCap(cur) ? `強化上限です（+${lvlCap(cur)}）` : `強化: ${jp(enh[0])}G / 鉄${enh[1]} / 石${enh[2]}` + (enh[3]?` / 魂${enh[3]}`:'') + ` 成功率${Math.round(enh[4]*100)}%`;
   const mkBtn=(label,fn,disabled=false)=>{ const b=document.createElement('button'); b.textContent=label; b.disabled=disabled; b.onclick=fn; act.appendChild(b); };
   mkBtn(enhTxt, ()=>smithEnhance(), (cur.lvl||0)>=lvlCap(cur));
-  mkBtn(`効果の数値を振り直す: ${jp(c.val[0])}G / 鉄${c.val[1]}`, ()=>smithRerollValues());
+  mkBtn(`選択中の効果の数値を振り直す: ${jp(c.val[0])}G / 鉄${c.val[1]}`, ()=>smithRerollValues(), !(cur.fx||[]).length);
   mkBtn(`選んだ効果を別の効果に変える: ${jp(c.eff[0])}G / 魂${c.eff[2]}`, ()=>smithChangeEffect(), !(cur.fx||[]).length);
-  mkBtn(`全ての効果を引き直す: ${jp(c.all[0])}G / 魂${c.all[2]}`, ()=>smithRerollAll());
 }
 function smithEnhance(){
   const it=smithItem(); if(!it) return;
@@ -994,10 +994,12 @@ function smithEnhance(){
 }
 function smithRerollValues(){
   const it=smithItem(); if(!it) return;
+  if(!it.fx || G.smithFxIdx>=it.fx.length || G.smithFxIdx<0){ log('数値を振り直す効果を、一覧から選んでください。'); return; }
   const [g,iron]=smithCosts(it).val;
   if(!smithPay(g,iron)) return;
-  for(const fx of it.fx) fx[1]=fxValue(fx[0],it.r);
-  log(`効果の数値を振り直した。 ${itemName(it)}`);
+  const k=it.fx[G.smithFxIdx][0];
+  it.fx[G.smithFxIdx][1]=fxValue(k,it.r);
+  log(`選択中の効果（${fxText(k,it.fx[G.smithFxIdx][1])}）の数値を振り直した。 ${itemName(it)}`);
   refreshEquipIfOpen(); refreshSmith(); refreshTop();
 }
 function smithChangeEffect(){
@@ -1011,14 +1013,6 @@ function smithChangeEffect(){
   const k=choice(pool);
   it.fx[G.smithFxIdx]=[k,fxValue(k,it.r)];
   log(`効果を変更した。 ${itemName(it)}`);
-  refreshEquipIfOpen(); refreshSmith(); refreshTop();
-}
-function smithRerollAll(){
-  const it=smithItem(); if(!it) return;
-  const [g,,soul]=smithCosts(it).all;
-  if(!smithPay(g,0,0,soul)) return;
-  it.fx=rollFx((it.fx||[]).length,it.r); G.smithFxIdx=0;
-  log(`全ての効果を引き直した。 ${itemName(it)}`);
   refreshEquipIfOpen(); refreshSmith(); refreshTop();
 }
 
@@ -1474,6 +1468,7 @@ function bindUI(){
   $('btnRepayAll').onclick=()=>repay(true);
   $('btnRepayHalf').onclick=()=>repay(false);
   $('btnClosePanel').onclick=closePanel;
+  $('panelBackdrop').onclick=closePanel;
   $('btnMode').onclick=toggleMode;
   $('btnStage').onclick=changeStage;
   $('btnStrike').onclick=strike;

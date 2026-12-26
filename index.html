@@ -27,7 +27,9 @@
   .bartext{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stageArea{position:relative;margin:6px 0;background:#000;border:1px solid #444;min-height:340px;display:flex;justify-content:center}
   canvas#scene{display:block;max-width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;background:#000}
-  .panelHost{position:absolute;left:1%;top:2%;width:98%;height:96%;background:#2a2a3a;border:3px solid #666;display:none;flex-direction:column;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  .panelBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:90}
+  .panelBackdrop.show{display:block}
+  .panelHost{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1180px,96vw);height:min(88vh,900px);background:#2a2a3a;border:3px solid #666;display:none;flex-direction:column;z-index:100;box-shadow:0 8px 30px rgba(0,0,0,.6)}
   .panelHost.show{display:flex}
   .panelHead{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#2a2a3a;border-bottom:1px solid #555}
   .panelHead h2{margin:0;font-size:18px}
@@ -78,6 +80,7 @@
 
   <div class="stageArea" id="stageArea">
     <canvas id="scene" width="880" height="340"></canvas>
+    <div class="panelBackdrop" id="panelBackdrop"></div>
     <div class="panelHost" id="panelHost">
       <div class="panelHead">
         <h2 id="panelTitle">メニュー</h2>
@@ -142,7 +145,7 @@
             <div class="box" style="flex:1;min-width:320px">
               <h3>強化・効果</h3>
               <div id="smithDetail" class="kv muted">左の一覧から装備を選んでください。</div>
-              <div style="margin-top:8px"><b class="small">効果（「別の効果に変える」で使う）</b><ul class="list" id="fxList" style="max-height:140px"></ul></div>
+              <div style="margin-top:8px"><b class="small">効果（一覧から選んだものだけ数値振り直し／変更できます）</b><ul class="list" id="fxList" style="max-height:140px"></ul></div>
               <div id="smithActions" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div>
               <div class="hint">強化と効果の変更は拠点でのみ行えます。</div>
             </div>
